@@ -33,8 +33,10 @@ app = FastAPI(title="Note Chat v2", lifespan=lifespan)
 
 @lru_cache
 def get_claude() -> AsyncAnthropic:
+    if not settings.anthropic_api_key:
+        raise HTTPException(503, "ANTHROPIC_API_KEY is not set. Add it to .env and restart.")
     # The SDK already retries rate limits and server errors, waiting longer each time.
-    return AsyncAnthropic(api_key=settings.anthropic_api_key or None, max_retries=3, timeout=60)
+    return AsyncAnthropic(api_key=settings.anthropic_api_key, max_retries=3, timeout=60)
 
 
 Session = Annotated[AsyncSession, Depends(get_session)]
@@ -136,6 +138,8 @@ async def chat(body: ChatIn, session: Session, claude: Claude) -> ChatOut:
         result = await agent.ask(claude, session, body.question)
     except agent.AgentError as error:
         raise HTTPException(502, str(error)) from error
+    except anthropic.AuthenticationError as error:
+        raise HTTPException(502, "Claude rejected the API key. Check ANTHROPIC_API_KEY.") from error
     except anthropic.RateLimitError as error:
         raise HTTPException(503, "Claude is busy. Try again in a minute.") from error
     except anthropic.APIError as error:

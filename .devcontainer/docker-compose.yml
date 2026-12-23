@@ -1,0 +1,12 @@
+# Adds a Python container next to the database for Codespaces.
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/python:3.13
+    command: sleep infinity
+    # Share the database's network, so localhost:5432 reaches Postgres from here.
+    network_mode: service:db
+    # "." is the repo root, because paths are relative to the first compose file.
+    volumes: [".:/workspaces/note-chat-v2:cached"]
+    depends_on:
+      db:
+        condition: service_healthy

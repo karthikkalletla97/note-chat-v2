@@ -47,7 +47,6 @@ Set `CLAUDE_MODEL` in `.env` to use another one.
 ## Test it
 
 ```
-docker compose exec db createdb -U postgres notechat_test
 uv run pytest
 ```
 

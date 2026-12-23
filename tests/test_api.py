@@ -1,4 +1,5 @@
 from app.config import settings
+from app.main import app, get_claude
 
 
 async def test_chat_runs_the_tools_claude_asks_for(client, claude):
@@ -67,3 +68,12 @@ async def test_bad_requests_are_rejected(client):
     assert (await client.post("/chat", json={"question": ""})).status_code == 422
     note = {"text": "hello", "contact_id": 9999}
     assert (await client.post("/notes", json=note)).status_code == 404
+
+
+async def test_missing_api_key_says_so(client, monkeypatch):
+    monkeypatch.setattr(settings, "anthropic_api_key", None)
+    app.dependency_overrides.pop(get_claude)
+    get_claude.cache_clear()
+    response = await client.post("/chat", json={"question": "hi"})
+    assert response.status_code == 503
+    assert "ANTHROPIC_API_KEY" in response.json()["detail"]

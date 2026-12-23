@@ -1,14 +1,12 @@
 {
   "name": "Note Chat v2",
-  "image": "mcr.microsoft.com/devcontainers/python:3.13",
-  "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
-  },
+  "dockerComposeFile": ["../docker-compose.yml", "docker-compose.yml"],
+  "service": "app",
+  "workspaceFolder": "/workspaces/note-chat-v2",
   "forwardPorts": [8000],
   "portsAttributes": { "8000": { "label": "Note Chat API" } },
   "secrets": {
     "ANTHROPIC_API_KEY": { "description": "Your Claude API key from platform.claude.com" }
   },
-  "postCreateCommand": "bash .devcontainer/setup.sh",
-  "postStartCommand": "docker compose up -d --wait"
+  "postCreateCommand": "sudo python -m pip install --root-user-action=ignore uv && uv sync && uv run python -m app.seed"
 }

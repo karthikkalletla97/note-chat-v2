@@ -1,18 +1,21 @@
 """Fill an empty database with sample customers.  Run: uv run python -m app.seed
 
+Add --reset to delete everything first, which is needed after the tables change.
+
 John and Jane match the people in the v1 eval questions. The others are there so that search has
 wrong answers to avoid.
 """
 
+import argparse
 import asyncio
 from datetime import UTC, date, datetime, time
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import SessionLocal, create_tables
-from app.models import Contact, Note, NoteChunk, Stage
-from app.search import chunk_text
+from app.db import SessionLocal, create_tables, engine
+from app.models import Base, Contact, Note, Stage
+from app.search import make_chunks
 
 # name, company, stage, budget, [(date, note)]
 CUSTOMERS = [
@@ -139,13 +142,16 @@ async def seed(session: AsyncSession) -> None:
                     contact_id=contact.id,
                     text=text,
                     created_at=datetime.combine(day, time(12), UTC),
-                    chunks=[NoteChunk(text=chunk) for chunk in chunk_text(text)],
+                    chunks=await make_chunks(text),
                 )
             )
     await session.commit()
 
 
-async def main() -> None:
+async def main(reset: bool) -> None:
+    if reset:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
     await create_tables()
     async with SessionLocal() as session:
         if await session.scalar(select(func.count()).select_from(Contact)):
@@ -156,4 +162,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reset", action="store_true")
+    asyncio.run(main(parser.parse_args().reset))

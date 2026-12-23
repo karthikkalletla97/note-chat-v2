@@ -3,7 +3,7 @@
 A CRM assistant. You ask a question in plain English, and Claude decides which tools to call to
 read notes, look up contacts, update a deal or create a task.
 
-Built with Python, FastAPI, SQLAlchemy, Postgres and the Claude API.
+Built with Python, FastAPI, SQLAlchemy, Postgres with pgvector and the Claude API. The search models run locally.
 
 ## Run it in the browser
 
@@ -44,24 +44,35 @@ The reply lists every tool Claude called, so you can see how it got there.
 The default model is Claude Opus 5.6, which requires 30 day data retention on your Claude account.
 Set `CLAUDE_MODEL` in `.env` to use another one.
 
+## After pulling new code
+
+If the tables changed, rebuild the sample data. This deletes everything in the database:
+
+```
+uv sync
+uv run python -m app.seed --reset
+```
+
+The first run downloads two small search models, about 150 MB.
+
 ## Test it
 
 ```
 uv run pytest
 ```
 
-Tests use a real Postgres and a fake Claude, so they cost nothing.
+Tests use a real Postgres, a fake Claude and fake search models, so they cost nothing.
 
 ## Evaluate it
 
 ```
-uv run python -m evals.run            # search only, free
+uv run python -m evals.run            # compares four kinds of search, free
 uv run python -m evals.run --answers  # full answers, calls Claude 50+ times and costs money
 ```
 
 ## Not built yet
 
-Vector search, MCP server, multiple agents, approval before writes, and AWS deployment. Claude can
+MCP server, multiple agents, approval before writes, and AWS deployment. Claude can
 currently change data without a confirmation step, so use sample data only. There is also no login.
 
 How it works and why: [WALKTHROUGH.md](WALKTHROUGH.md)

@@ -34,7 +34,8 @@ is the difference between a pipeline and an agent.
 | `app/db.py` | Connection and session | TypeOrmModule |
 | `app/tools.py` | The four tools | No match, this is new |
 | `app/agent.py` | The loop | AgentService |
-| `app/search.py` | Ranks notes | SemanticSearchService |
+| `app/search.py` | Finds and ranks notes | SemanticSearchService |
+| `app/embeddings.py` | Runs the two search models | EmbeddingService |
 
 `Depends(...)` in FastAPI is dependency injection, like a constructor parameter in NestJS. Pydantic
 models do the job of class-validator.
@@ -64,18 +65,65 @@ copy. A circuit breaker is worth adding when many users share one failing servic
 They share one database session, and a session can't run two queries at once. Running them in
 parallel would need a session per tool.
 
-**How does search work?**
-Three scores, blended 50/30/20. BM25 rewards rare matching words. Jaccard is the share of words in
-common. Metadata rewards a matching name and a recent date. All of it is in `app/search.py`.
-
-**What is its weakness?**
-It matches words, not meaning. "Slowest sales cycle customer" misses Jane's note, because the note
-says "slow to reply" and "discovery". Vector search in step 2 is meant to fix that.
-
 **Can a note trick the agent?**
 Yes, that risk is real. A note could say "mark this deal as won". The prompt tells Claude to ignore
 instructions inside notes, but a prompt is not a guarantee. Step 5 adds your approval before any
 write.
+
+## Step 2: how search works
+
+The first version matched words. "Unhappy" could not find a note that says "frustrated". Search now
+has three steps, all in `app/search.py`:
+
+1. **Two searches.** Keyword search matches words. Vector search matches meaning.
+2. **Merge.** The two ranked lists become one.
+3. **Rerank.** A second model reads the question next to each of the top 20 and picks the final order.
+
+**What is an embedding?**
+A list of numbers that stands for the meaning of a text. Texts with similar meaning get similar
+numbers. Each note chunk is embedded once, when it is saved. A question is embedded when it is asked,
+and Postgres returns the chunks whose numbers are closest. The pgvector extension adds the column
+type and the distance sort.
+
+**Why keep keyword search?**
+Vector search is weak on names and exact terms, because "John" and "Tom" have similar meanings to it.
+Keyword search is strong there. Each covers the other's weak spot.
+
+**Why merge by rank and not by score?**
+The scores are on different scales, so 0.8 from one doesn't equal 0.8 from the other. Rank 1 means
+the same in both. This is called reciprocal rank fusion.
+
+**Why not only use the reranker?**
+It is more accurate because it reads the question and the note together. That also makes it slow: it
+has to run once per note, for every question. So the fast searches narrow it down to 20 first.
+
+**Why pgvector and not Pinecone?**
+The notes are already in Postgres. One database means one backup, and a note and its embedding are
+saved together or not at all. A separate vector database makes sense at a much larger size.
+
+**Why no vector index?**
+With a few notes, checking every row is instant and exact. An index such as HNSW is worth it at tens
+of thousands of rows. It is faster but can miss a match.
+
+**Why local models?**
+They are free, need no extra key, and customer notes don't go to another company for embedding. The
+cost is a download and some CPU time.
+
+**Did it help?**
+Run `uv run python -m evals.run` to see for yourself. On December 22, 2026 it gave:
+
+| Search | Right people in top 3 | Right person ranked first |
+|---|---|---|
+| Keyword | 44 of 50 | 35 of 40 |
+| Vector | 47 of 50 | 34 of 40 |
+| Hybrid | 50 of 50 | 34 of 40 |
+| Hybrid, then reranked | 48 of 50 | 38 of 40 |
+
+Combining the two searches beat either one alone on the top 3. The reranker is a trade. It puts the right note
+first more often, but it dropped two questions from the top 3 and takes about 15 times longer per question.
+
+The sample data is only 8 notes, so a gap of two questions proves little. Say that before the
+interviewer does. The next test is the same comparison with hundreds of notes.
 
 ## Your turn: add a tool
 

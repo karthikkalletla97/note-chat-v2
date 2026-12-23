@@ -1,16 +1,20 @@
-"""Tests use a real Postgres and a fake Claude, so they are free and repeatable."""
+"""Tests use a real Postgres, a fake Claude and fake models, so they are free and repeatable."""
 
 import os
+import re
+import zlib
 
 import pytest
 from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app import embeddings
 from app.db import get_session
 from app.main import app, get_claude
-from app.models import Base
+from app.models import EMBEDDING_SIZE, Base
 from app.seed import seed
 
 TEST_DATABASE_URL = os.environ.get(
@@ -54,10 +58,42 @@ class FakeClaude:
         )
 
 
+# Words the fake models treat as having the same meaning.
+SAME_MEANING = {"unhappy": "frustrated", "irritated": "frustrated"}
+
+
+def meanings(text: str) -> set[str]:
+    return {SAME_MEANING.get(word, word) for word in re.findall(r"[a-z0-9]+", text.lower())}
+
+
+def fake_embedding(text: str) -> list[float]:
+    vector = [0.0] * EMBEDDING_SIZE
+    for word in meanings(text):
+        vector[zlib.crc32(word.encode()) % EMBEDDING_SIZE] = 1.0
+    return vector
+
+
+@pytest.fixture(autouse=True)
+def fake_models(monkeypatch):
+    async def embed_texts(texts):
+        return [fake_embedding(text) for text in texts]
+
+    async def embed_query(query):
+        return fake_embedding(query)
+
+    async def rerank_scores(query, texts):
+        return [float(len(meanings(query) & meanings(text))) for text in texts]
+
+    monkeypatch.setattr(embeddings, "embed_texts", embed_texts)
+    monkeypatch.setattr(embeddings, "embed_query", embed_query)
+    monkeypatch.setattr(embeddings, "rerank_scores", rerank_scores)
+
+
 @pytest.fixture
-async def session():
+async def session(fake_models):
     engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
     async with engine.begin() as conn:
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     async with async_sessionmaker(engine, expire_on_commit=False)() as session:

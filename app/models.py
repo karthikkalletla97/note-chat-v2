@@ -3,8 +3,11 @@
 from datetime import UTC, date, datetime
 from enum import StrEnum
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+EMBEDDING_SIZE = 384  # fixed by the embedding model in app/embeddings.py
 
 
 class Stage(StrEnum):
@@ -55,6 +58,7 @@ class NoteChunk(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     note_id: Mapped[int] = mapped_column(ForeignKey("notes.id", ondelete="CASCADE"), index=True)
     text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_SIZE))
 
     note: Mapped[Note] = relationship(back_populates="chunks")
 

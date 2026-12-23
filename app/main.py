@@ -15,10 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import agent
 from app.config import settings
 from app.db import create_tables, get_session
-from app.models import Contact, Note, NoteChunk, Stage, Task
-from app.search import chunk_text
+from app.models import Contact, Note, Stage, Task
+from app.search import make_chunks
 
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx2").setLevel(logging.WARNING)  # it logs every web request
 logger = logging.getLogger(__name__)
 
 
@@ -119,7 +120,7 @@ async def list_contacts(session: Session) -> list[ContactOut]:
 async def add_note(body: NoteIn, session: Session) -> NoteOut:
     if body.contact_id is not None and await session.get(Contact, body.contact_id) is None:
         raise HTTPException(404, f"No contact has id {body.contact_id}")
-    chunks = [NoteChunk(text=chunk) for chunk in chunk_text(body.text)]
+    chunks = await make_chunks(body.text)
     note = Note(text=body.text, contact_id=body.contact_id, chunks=chunks)
     session.add(note)
     await session.commit()

@@ -5,7 +5,20 @@ read notes, look up contacts, update a deal or create a task.
 
 Built with Python, FastAPI, SQLAlchemy, Postgres and the Claude API.
 
-## Run it
+## Run it in the browser
+
+On GitHub, choose Code, then Codespaces, then "Create codespace on main". Enter your Claude API key
+when asked. Setup installs everything and adds sample customers. When it finishes, run this in the
+terminal:
+
+```
+uv run uvicorn app.main:app --reload
+```
+
+Open the link it offers for port 8000 and add `/docs` to the end of the address. Stop the codespace
+when you are done, so it doesn't use up your free hours.
+
+## Run it on your own computer
 
 You need [uv](https://docs.astral.sh/uv/), Docker and a Claude API key. Copy `.env.example` to
 `.env` and put your key in it. Then:
@@ -16,7 +29,11 @@ uv run python -m app.seed
 uv run uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000/docs, choose `POST /chat` and try:
+Open http://localhost:8000/docs.
+
+## Try it
+
+In the docs page, choose `POST /chat` and ask:
 
 - What is John's budget?
 - Compare John and Jane.

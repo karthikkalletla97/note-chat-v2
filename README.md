@@ -44,6 +44,20 @@ The reply lists every tool Claude called, so you can see how it got there.
 The default model is Claude Opus 5.6, which requires 30 day data retention on your Claude account.
 Set `CLAUDE_MODEL` in `.env` to use another one.
 
+## Use it from another AI app (MCP)
+
+The same tools are available over MCP, so an AI app such as VS Code Copilot or Claude Code can use
+them. See it work without any AI:
+
+```
+uv run python examples/mcp_client.py
+```
+
+`.mcp.json` tells those apps how to start the server. In VS Code, open the Command Palette, run
+"Chat: Open Customizations", choose MCP Servers and start `note-chat`. Then ask the chat "Use
+note-chat to find Jane's company". The app brings its own model, so this doesn't use your Claude
+API key.
+
 ## After pulling new code
 
 If the tables changed, rebuild the sample data. This deletes everything in the database:
@@ -72,7 +86,7 @@ uv run python -m evals.run --answers  # full answers, calls Claude 50+ times and
 
 ## Not built yet
 
-MCP server, multiple agents, approval before writes, and AWS deployment. Claude can
+Multiple agents, approval before writes, and AWS deployment. Claude can
 currently change data without a confirmation step, so use sample data only. There is also no login.
 
 How it works and why: [WALKTHROUGH.md](WALKTHROUGH.md)

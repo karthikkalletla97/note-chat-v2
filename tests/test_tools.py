@@ -19,8 +19,7 @@ def test_definitions_have_what_the_api_needs():
 async def test_find_contacts_matches_company(session):
     output, is_error = await run_tool(session, "find_contacts", {"text": "northwind"})
     assert not is_error
-    assert [contact["name"] for contact in json.loads(output)] == [
-        "John Miller"]
+    assert [contact["name"] for contact in json.loads(output)] == ["John Miller"]
 
 
 async def test_update_contact_changes_only_what_was_sent(session):
@@ -30,15 +29,13 @@ async def test_update_contact_changes_only_what_was_sent(session):
     )
     assert not is_error
     contact = await session.get(Contact, jane, populate_existing=True)
-    assert (contact.stage, contact.email) == (
-        "negotiation", "jane@example.com")
+    assert (contact.stage, contact.email) == ("negotiation", "jane@example.com")
 
 
 async def test_bad_input_changes_nothing(session):
     jane = await contact_id(session, "Jane Cooper")
     output, is_error = await run_tool(
-        session, "update_contact", {
-            "contact_id": jane, "stage": "almost there"}
+        session, "update_contact", {"contact_id": jane, "stage": "almost there"}
     )
     assert is_error and "stage" in output
     contact = await session.get(Contact, jane, populate_existing=True)

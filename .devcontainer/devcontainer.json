@@ -8,5 +8,16 @@
   "secrets": {
     "ANTHROPIC_API_KEY": { "description": "Your Claude API key from platform.claude.com" }
   },
-  "postCreateCommand": "sudo python -m pip install --root-user-action=ignore uv && uv sync && uv run python -m app.seed"
+  "postCreateCommand": "sudo python -m pip install --root-user-action=ignore uv && uv sync && uv run python -m app.seed",
+  "customizations": {
+    "vscode": {
+      "extensions": ["charliermarsh.ruff"],
+      "settings": {
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff",
+          "editor.formatOnSave": true
+        }
+      }
+    }
+  }
 }

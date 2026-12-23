@@ -13,7 +13,7 @@ That loop is the whole agent. It is the `ask` function in `app/agent.py`.
 ## What happens when you ask "Move Jane to negotiation"
 
 1. `POST /chat` in `app/main.py` receives the question and calls `ask`.
-2. `ask` sends Claude the question plus a list of four tools.
+2. `ask` sends Claude the question plus a list of tools.
 3. Claude replies: run `find_contacts` with text = Jane.
 4. `run_tool` in `app/tools.py` checks the input, runs the query and returns Jane's record, with
    her id.
@@ -32,10 +32,11 @@ is the difference between a pipeline and an agent.
 | `app/main.py` | Routes and request checks | Controllers and DTOs |
 | `app/models.py` | Tables | TypeORM entities |
 | `app/db.py` | Connection and session | TypeOrmModule |
-| `app/tools.py` | The four tools | No match, this is new |
+| `app/tools.py` | The tools | No match, this is new |
 | `app/agent.py` | The loop | AgentService |
 | `app/search.py` | Finds and ranks notes | SemanticSearchService |
 | `app/embeddings.py` | Runs the two search models | EmbeddingService |
+| `app/mcp_server.py` | Offers the tools to other AI apps | A second controller over the same service |
 
 `Depends(...)` in FastAPI is dependency injection, like a constructor parameter in NestJS. Pydantic
 models do the job of class-validator.
@@ -125,10 +126,53 @@ first more often, but it dropped two questions from the top 3 and takes about 15
 The sample data is only 8 notes, so a gap of two questions proves little. Say that before the
 interviewer does. The next test is the same comparison with hundreds of notes.
 
-## Your turn: add a tool
+## Step 3: the same tools over MCP
 
-Do this one yourself, without copying from Claude. It is the best way to be ready for "walk me
-through how you added a tool".
+Until now only our own agent could use the tools. MCP is a standard way for any AI app to use them.
+Without it, every app needs its own custom connection to every system. With it, you write one server
+and any app that speaks MCP can connect. People compare it to USB.
+
+The server in `app/mcp_server.py` answers two questions:
+
+1. `list_tools`: what can you do? It returns each tool's name, description and input format.
+2. `call_tool`: do this. It passes the call to `run_tool`, the same function our agent uses.
+
+**What is the difference between tool calling and MCP?**
+Tool calling is how a model asks for a tool. MCP is how an app finds and reaches tools that live in
+another program. They work together: the app gets the tools over MCP, then offers them to its model
+through tool calling.
+
+**Where is the agent loop?**
+In the app that connects. It brings its own model and its own loop. Our server never calls Claude, so
+it needs no API key.
+
+**How do the two programs talk?**
+Through stdin and stdout. The app starts our server as a child process and they exchange JSON
+messages. The other option is HTTP, for a server that many people share. That needs a login first,
+because anyone who can reach it can change your data.
+
+**Why not write separate tools for MCP?**
+Then there would be two copies of every rule, and one would fall behind. Both paths use the one
+`TOOLS` list, so a new tool shows up in both. Your `complete_task` appeared in MCP with no extra tool code.
+
+**What does `changes_data` do?**
+MCP lets a server mark a tool as read only. An app can use that to ask the user before running the
+others. It is only a hint. The app may ignore it, so it is not security. Step 5 adds the real check.
+
+**How do you know it works?**
+`tests/test_mcp.py` connects a real MCP client to the server and checks the tool list, a write and an
+error. `examples/mcp_client.py` starts the server as a separate program, like a real app does.
+
+### Your turn (10 minutes)
+
+1. Run `uv run python examples/mcp_client.py`. Then change it to call `find_tasks` with no input.
+2. Remove `changes_data=True` from `complete_task`. Before running the tests, say which one will fail
+   and why. Run them, then put it back.
+3. Without looking, explain out loud the difference between tool calling and MCP.
+
+## Exercise from step 1: add a tool
+
+You did this one: `find_tasks` and `complete_task` are yours. Practice telling it as a story.
 
 Add `complete_task`, which marks a task as done.
 

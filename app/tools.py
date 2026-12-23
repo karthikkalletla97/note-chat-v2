@@ -31,10 +31,8 @@ class ToolInput(BaseModel):
 
 
 class SearchNotesInput(ToolInput):
-    query: str = Field(
-        description="Words likely to appear in the note, including any names.")
-    limit: int = Field(default=5, ge=1, le=20,
-                       description="How many notes to return.")
+    query: str = Field(description="Words likely to appear in the note, including any names.")
+    limit: int = Field(default=5, ge=1, le=20, description="How many notes to return.")
 
 
 class FindContactsInput(ToolInput):
@@ -45,30 +43,27 @@ class FindContactsInput(ToolInput):
 
 class FindTasksInput(ToolInput):
     contact_id: int | None = Field(
-        default=None, description="The id from find_contacts .Leave out to list every task.")
+        default=None, description="The id from find_contacts. Leave out to list every task."
+    )
 
 
 class CompleteTasksInput(ToolInput):
-    task_id: int = Field(
-        description="The id from find_tasks .Leave out to list every task.")
+    task_id: int = Field(description="The id from find_tasks.")
 
 
 class UpdateContactInput(ToolInput):
     contact_id: int = Field(description="The id from find_contacts.")
     stage: Stage | None = Field(default=None, description="New deal stage.")
-    budget_usd: int | None = Field(
-        default=None, ge=0, description="New budget in whole dollars.")
+    budget_usd: int | None = Field(default=None, ge=0, description="New budget in whole dollars.")
     email: str | None = Field(default=None, description="New email address.")
 
 
 class CreateTaskInput(ToolInput):
-    title: str = Field(min_length=1, max_length=300,
-                       description="What needs to be done.")
+    title: str = Field(min_length=1, max_length=300, description="What needs to be done.")
     contact_id: int | None = Field(
         default=None, description="The id from find_contacts, if the task is about a contact."
     )
-    due_date: date | None = Field(
-        default=None, description="Due date as YYYY-MM-DD.")
+    due_date: date | None = Field(default=None, description="Due date as YYYY-MM-DD.")
 
 
 def contact_to_dict(contact: Contact) -> dict[str, Any]:
@@ -89,23 +84,21 @@ def task_to_dict(task: Task) -> dict[str, Any]:
         "contact_id": task.contact_id,
         "due_date": task.due_date,
         "done": task.done,
-        "created_at": task.created_at
+        "created_at": task.created_at,
     }
 
 
 async def get_contact(session: AsyncSession, contact_id: int) -> Contact:
     contact = await session.get(Contact, contact_id)
     if contact is None:
-        raise ToolError(
-            f"No contact has id {contact_id}. Use find_contacts to get the right id.")
+        raise ToolError(f"No contact has id {contact_id}. Use find_contacts to get the right id.")
     return contact
 
 
 async def get_task(session: AsyncSession, task_id: int) -> Task:
     task = await session.get(Task, task_id)
     if task is None:
-        raise ToolError(
-            f"No Task has id {task_id}. Use find_tasks to get the right id.")
+        raise ToolError(f"No Task has id {task_id}. Use find_tasks to get the right id.")
     return task
 
 
@@ -144,8 +137,7 @@ async def find_tasks(session: AsyncSession, args: FindTasksInput) -> Any:
 async def update_contact(session: AsyncSession, args: UpdateContactInput) -> Any:
     changes = args.model_dump(exclude={"contact_id"}, exclude_none=True)
     if not changes:
-        raise ToolError(
-            "Nothing to change. Send at least one of stage, budget_usd or email.")
+        raise ToolError("Nothing to change. Send at least one of stage, budget_usd or email.")
     contact = await get_contact(session, args.contact_id)
     for field, value in changes.items():
         setattr(contact, field, value)
@@ -156,8 +148,7 @@ async def update_contact(session: AsyncSession, args: UpdateContactInput) -> Any
 async def create_task(session: AsyncSession, args: CreateTaskInput) -> Any:
     if args.contact_id is not None:
         await get_contact(session, args.contact_id)
-    task = Task(title=args.title, contact_id=args.contact_id,
-                due_date=args.due_date)
+    task = Task(title=args.title, contact_id=args.contact_id, due_date=args.due_date)
     session.add(task)
     await session.commit()
     return {"id": task.id, "title": task.title, "due_date": task.due_date}
@@ -175,6 +166,7 @@ class Tool:
     description: str
     input_model: type[ToolInput]
     run: Callable[[AsyncSession, Any], Awaitable[Any]]
+    changes_data: bool = False
 
 
 TOOLS: dict[str, Tool] = {
@@ -191,7 +183,8 @@ TOOLS: dict[str, Tool] = {
         find_contacts,
     ),
     "find_tasks": Tool(
-        "List open follow up tasks, for one contact or for everyone. Use this to see what still needs doing, or to get the task id before complete_task",
+        "List open follow up tasks, for one contact or for everyone. Use this to see what still "
+        "needs doing, or to get the task id before complete_task.",
         FindTasksInput,
         find_tasks,
     ),
@@ -199,17 +192,20 @@ TOOLS: dict[str, Tool] = {
         "Change a contact's stage, budget or email. Use only when the user asks for the change.",
         UpdateContactInput,
         update_contact,
+        changes_data=True,
     ),
     "create_task": Tool(
         "Create a follow up task. Use only when the user asks for a task or reminder.",
         CreateTaskInput,
         create_task,
+        changes_data=True,
     ),
     "complete_task": Tool(
-        "Mark a task as done. Use only when the user asks for a task to be done or completed",
+        "Mark a task as done. Use only when the user asks for a task to be done or completed.",
         CompleteTasksInput,
         complete_task,
-    )
+        changes_data=True,
+    ),
 }
 
 
@@ -237,8 +233,7 @@ async def run_tool(session: AsyncSession, name: str, raw_input: Any) -> tuple[st
     try:
         result = await tool.run(session, tool.input_model.model_validate(raw_input))
     except ValidationError as error:
-        problems = [
-            f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()]
+        problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()]
         return "Invalid input. " + "; ".join(problems), True
     except ToolError as error:
         return str(error), True

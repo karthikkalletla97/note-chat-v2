@@ -8,6 +8,7 @@ dependencies = [
   "asyncpg",
   "fastapi",
   "fastembed>=0.10.0",
+  "mcp>=2.4.1",
   "pgvector>=0.5.1",
   "pydantic-settings",
   "sqlalchemy[asyncio]",

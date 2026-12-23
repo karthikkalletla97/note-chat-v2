@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Note Chat</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Note Chat</h1>
+        <p>Ask about your customers, or ask for a change. Nothing is saved until you approve it.</p>
+      </header>
+
+      <div id="chat" aria-live="polite">
+        <div id="examples">
+          <button type="button">What is John's budget?</button>
+          <button type="button">Compare John and Jane</button>
+          <button type="button">Move Jane to negotiation and remind me to call her on Friday</button>
+        </div>
+      </div>
+
+      <form id="ask">
+        <label for="question" class="hidden">Your question</label>
+        <input id="question" maxlength="4000" autocomplete="off" required
+          placeholder="Ask a question or request a change" />
+        <button class="primary">Send</button>
+      </form>
+      <p class="hint">Each message stands alone, so use names and not "him" or "it".</p>
+    </main>
+
+    <aside>
+      <section>
+        <h2>Contacts</h2>
+        <ul id="contacts"></ul>
+      </section>
+      <section>
+        <h2>Open tasks</h2>
+        <ul id="tasks"></ul>
+      </section>
+      <section>
+        <h2>Add a note</h2>
+        <form id="note">
+          <label for="note-contact">About</label>
+          <select id="note-contact"></select>
+          <label for="note-text">Note</label>
+          <textarea id="note-text" rows="3" required></textarea>
+          <button>Save note</button>
+          <p id="note-status" role="status"></p>
+        </form>
+      </section>
+    </aside>
+  </body>
+</html>

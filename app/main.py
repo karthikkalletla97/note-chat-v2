@@ -3,11 +3,14 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Any
 
 import anthropic
 from anthropic import AsyncAnthropic
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
@@ -35,7 +38,10 @@ async def lifespan(app: FastAPI):
         yield
 
 
+STATIC = Path(__file__).parent / "static"
+
 app = FastAPI(title="Note Chat v2", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 @lru_cache
@@ -120,6 +126,11 @@ class ChatOut(BaseModel):
     input_tokens: int
     output_tokens: int
     latency_ms: int
+
+
+@app.get("/", include_in_schema=False)
+async def chat_page() -> FileResponse:
+    return FileResponse(STATIC / "index.html")
 
 
 @app.get("/health")

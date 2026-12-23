@@ -5,7 +5,7 @@ read notes, look up contacts, update a deal or create a task.
 
 Three agents share the work: one plans, one looks things up, and one prepares changes. Nothing is saved until you approve it.
 
-Built with Python, FastAPI, LangGraph, SQLAlchemy, Postgres with pgvector and the Claude API. The search models run locally.
+Built with Python, FastAPI, LangGraph, SQLAlchemy, Postgres with pgvector, Redis and the Claude API. The search models run locally.
 
 ## Run it in the browser
 
@@ -14,10 +14,11 @@ when asked. Setup installs everything and adds sample customers. When it finishe
 terminal:
 
 ```
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --host 0.0.0.0
 ```
 
-Open the link it offers for port 8000 and add `/docs` to the end of the address. Stop the codespace
+Open the link it offers for port 8000 to see the chat page. Keep the port private, because there is no
+login. Stop the codespace
 when you are done, so it doesn't use up your free hours.
 
 ## Run it on your own computer
@@ -31,20 +32,19 @@ uv run python -m app.seed
 uv run uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000/docs.
+Open http://localhost:8000 for the chat page, or http://localhost:8000/docs for the API.
 
 ## Try it
 
-In the docs page, choose `POST /chat` and ask:
+Ask on the chat page:
 
 - What is John's budget?
 - Compare John and Jane.
 - Move Jane to negotiation and remind me to send her pricing on Friday.
 
-If the reply has an `approval_id`, a change is waiting for you. Read `changes`, then approve it with
-`POST /approvals/{approval_id}` and `{"approve": true}`, or send `false` to cancel.
-
-The reply lists every tool Claude called and which agent called it, so you can see how it got there.
+A change waits for you with Approve and Cancel buttons. "How it got there" shows the plan and every
+tool call. Through the API it's the same: `POST /chat` returns an `approval_id`, and
+`POST /approvals/{approval_id}` takes `{"approve": true}` or `false`.
 
 The default model is Claude Opus 5.6, which requires 30 day data retention on your Claude account.
 Set `CLAUDE_MODEL` in `.env` to use another one.
@@ -97,7 +97,7 @@ uv run python -m evals.run --answers  # full answers, calls Claude 100+ times an
 
 ## Not built yet
 
-Login, caching and AWS deployment. Changes made through the MCP server are saved right away, because
+Login, memory between messages, and AWS deployment. Changes made through the MCP server are saved right away, because
 there the app that connects is the one that asks you.
 
 How it works and why: [WALKTHROUGH.md](WALKTHROUGH.md)

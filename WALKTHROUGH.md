@@ -39,6 +39,7 @@ fixed, but inside each one Claude picks the steps.
 | `app/graph.py` | The three agents and the order they run in | A service that calls other services |
 | `app/search.py` | Finds and ranks notes | SemanticSearchService |
 | `app/embeddings.py` | Runs the two search models | EmbeddingService |
+| `app/cache.py` | Redis: saved searches and the question limit | CacheModule and ThrottlerGuard |
 | `app/mcp_server.py` | Offers the tools to other AI apps | A second controller over the same service |
 
 `Depends(...)` in FastAPI is dependency injection, like a constructor parameter in NestJS. Pydantic
@@ -266,6 +267,44 @@ Claude call, what went in, what came out, how long it took and what it cost.
 
 2. Ask for a change, stop the app, start it again, then approve. Why does it still work?
 3. Explain why `approval` runs the tools and the action agent doesn't.
+
+## Step 6a: Redis and the chat page
+
+Redis is a very fast store that keeps data in memory. It does two jobs here, both in `app/cache.py`.
+
+**Job 1: remember searches.**
+Reranking is the slow part of a search. In one test the first search took 133 ms and the repeat about
+3 ms. Results are kept for 10 minutes.
+
+**What if a note is added in between?**
+Every saved search has a version number in its key. Adding a note raises the number, so the old
+results are never found again and expire on their own. That is simpler than working out which searches
+the new note affects. `test_a_new_note_shows_up_at_once` proves it.
+
+**Job 2: limit questions.**
+Each question adds 1 to a counter for that address and minute. Over 10, the app answers with a 429 and
+Claude isn't called. The counter is in Redis and not in Python because several copies of the app must
+share it.
+
+**What if Redis is down?**
+The app keeps working, just slower and without the limit. That is a choice: here, being available
+matters more than a strict limit. A spending cap on the Claude account is the backup.
+`test_everything_works_without_redis` proves it.
+
+**Why not cache Claude's answers?**
+The same question can have a new answer after any change to a contact or task, and a wrong cached
+answer looks just as sure as a right one. Search results depend only on the notes, so they are easy
+to keep correct.
+
+**How does the chat page stay safe?**
+It adds text with `textContent`, never as HTML. A note that contains a script shows up as plain text
+and doesn't run.
+
+### Your turn (10 minutes)
+
+1. Ask the same question twice and look for `search cache hit` in the app's terminal. Claude may word
+   its search differently the second time. What happens to the cache then?
+2. Send 11 questions in one minute. Which ones cost money?
 
 ## Exercise from step 1: add a tool
 

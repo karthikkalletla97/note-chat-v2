@@ -96,3 +96,11 @@ async def test_missing_api_key_says_so(client, monkeypatch):
     response = await client.post("/chat", json={"question": "hi"})
     assert response.status_code == 503
     assert "ANTHROPIC_API_KEY" in response.json()["detail"]
+
+
+async def test_the_chat_page_loads(client):
+    page = await client.get("/")
+    assert "Note Chat" in page.text
+    for file in ("app.js", "style.css"):
+        assert f"/static/{file}" in page.text
+        assert (await client.get(f"/static/{file}")).status_code == 200

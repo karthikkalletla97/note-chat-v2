@@ -19,6 +19,7 @@ from app.models import Contact, Note, Stage, Task
 from app.search import make_chunks
 
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx2").setLevel(logging.WARNING)  # it logs every web request
 logger = logging.getLogger(__name__)
 
 

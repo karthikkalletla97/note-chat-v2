@@ -19,7 +19,8 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from app import agent
+from app import graph
+from app.agent import AgentError
 from app.db import SessionLocal
 from app.main import get_claude
 from app.models import Contact
@@ -61,8 +62,8 @@ async def score_answers() -> None:
     async with SessionLocal() as session:
         for item in QUERIES:
             try:
-                result = await agent.ask(get_claude(), session, item["query"])
-            except agent.AgentError as error:
+                result = await graph.ask(get_claude(), session, item["query"])
+            except AgentError as error:
                 print(f"  {item['id']:>2} error: {error}")
                 continue
             found = [word in result.answer.lower() for word in item["expectedKeywords"]]

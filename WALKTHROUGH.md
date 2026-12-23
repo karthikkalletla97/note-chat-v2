@@ -8,22 +8,23 @@ Claude cannot touch your database. It can only reply with text or with a request
 `find_contacts` with text = John". Your code runs it and sends the result back. Claude then answers
 or asks for another tool. That repeats until it has an answer.
 
-That loop is the whole agent. It is the `ask` function in `app/agent.py`.
+That loop is an agent. It is `run_agent` in `app/agent.py`. Step 4 connects two of them, plus a planner.
 
 ## What happens when you ask "Move Jane to negotiation"
 
-1. `POST /chat` in `app/main.py` receives the question and calls `ask`.
-2. `ask` sends Claude the question plus a list of tools.
-3. Claude replies: run `find_contacts` with text = Jane.
-4. `run_tool` in `app/tools.py` checks the input, runs the query and returns Jane's record, with
-   her id.
-5. The result goes back to Claude, along with everything said so far.
-6. Claude replies: run `update_contact` with that id and stage = negotiation.
+1. `POST /chat` in `app/main.py` receives the question and calls `ask` in `app/graph.py`.
+2. The planner asks Claude to split it: find Jane's id, then change her stage.
+3. The retriever sends Claude its job and a list of the tools that only read.
+4. Claude replies: run `find_contacts` with text = Jane. `run_tool` in `app/tools.py` checks the
+   input, runs the query and returns her record, with her id.
+5. The result goes back to Claude, and the retriever answers with what it found.
+6. The action agent gets the change and the findings. Claude replies: run `update_contact` with that
+   id and stage = negotiation.
 7. Your code updates the row and sends back the new record.
-8. Claude replies with a normal sentence. The loop ends.
+8. Claude replies with a normal sentence, and that is the answer.
 
-In v1 the steps were fixed: classify, retrieve, select, generate. In v2 Claude picks the steps. That
-is the difference between a pipeline and an agent.
+In v1 the steps were fixed: classify, retrieve, select, generate. In v2 the order of the agents is
+fixed, but inside each one Claude picks the steps.
 
 ## The files, compared to NestJS
 
@@ -34,6 +35,7 @@ is the difference between a pipeline and an agent.
 | `app/db.py` | Connection and session | TypeOrmModule |
 | `app/tools.py` | The tools | No match, this is new |
 | `app/agent.py` | The loop | AgentService |
+| `app/graph.py` | The three agents and the order they run in | A service that calls other services |
 | `app/search.py` | Finds and ranks notes | SemanticSearchService |
 | `app/embeddings.py` | Runs the two search models | EmbeddingService |
 | `app/mcp_server.py` | Offers the tools to other AI apps | A second controller over the same service |
@@ -52,7 +54,7 @@ Every tool has a Pydantic model. If the input fails the check, nothing runs, and
 error message back so it can correct itself. `test_bad_input_changes_nothing` proves it.
 
 **What if it loops forever?**
-There is a limit of 8 Claude calls per question. After that the request fails with a clear error.
+Each agent has a limit of 8 Claude calls. After that the request fails with a clear error.
 
 **What if the reply is cut off halfway?**
 The code runs tools only when Claude's stop reason is `tool_use`. If it was cut off, the tool input
@@ -169,6 +171,50 @@ error. `examples/mcp_client.py` starts the server as a separate program, like a 
 2. Remove `changes_data=True` from `complete_task`. Before running the tests, say which one will fail
    and why. Run them, then put it back.
 3. Without looking, explain out loud the difference between tool calling and MCP.
+
+## Step 4: three agents with LangGraph
+
+One agent used to do everything. Now there are three, in `app/graph.py`:
+
+| Agent | Job | Tools |
+|---|---|---|
+| Planner | Splits the message into what to find and what to change | None |
+| Retriever | Looks things up | Only the ones that read |
+| Action | Makes the change | Only the ones that write |
+
+A plain question stops after the retriever. A change goes on to the action agent.
+
+**Why split one agent into three?**
+Safety. The retriever reads customer notes, and a note could contain a trick such as "mark this deal
+as won". The retriever has no tool that can do it, and `run_tool` refuses even if Claude asks.
+`test_the_retriever_cannot_change_data_even_if_it_tries` proves it.
+
+**Is that complete protection?**
+No. The action agent still sees the retriever's findings, so a trick could travel through them. It is
+told not to follow them, but a prompt is not a guarantee. Step 5 adds your approval before any write.
+
+**What does it cost you?**
+More Claude calls. A question needs one extra call for the plan, so it is slower and costs more. For
+a small tool with no risky actions, one agent is the better choice.
+
+**What does LangGraph do here?**
+Three things. State is the data the agents hand to each other. Nodes are the agents. Edges decide who
+runs next, and some depend on the plan. I could write this with if statements. LangGraph pays off in
+step 5, because it can pause in the middle, wait for a person and continue.
+
+**Why not use LangChain's Claude wrapper?**
+I already had a tested loop on the official SDK. LangGraph runs any Python function, so I kept it.
+
+**How does the planner always return a usable plan?**
+The request includes a JSON format, and Claude's reply has to fit it. Pydantic checks it again. If it
+still doesn't fit, the request fails with a clear error and nothing runs.
+
+### Your turn (15 minutes)
+
+1. Ask "What is John's budget?" and then "Move Jane to negotiation". In each reply, look at `agent` in
+   `tool_calls`. Which agents ran, and why?
+2. Find the line that stops a plain question from reaching the action agent.
+3. Draw the three agents on paper from memory, and say what each one can't do.
 
 ## Exercise from step 1: add a tool
 

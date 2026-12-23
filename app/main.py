@@ -12,7 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import agent
+from app import graph
+from app.agent import AgentError
 from app.config import settings
 from app.db import create_tables, get_session
 from app.models import Contact, Note, Stage, Task
@@ -82,6 +83,7 @@ class ChatIn(BaseModel):
 
 
 class ToolCallOut(BaseModel):
+    agent: str
     name: str
     input: Any
     output: str
@@ -136,8 +138,8 @@ async def list_tasks(session: Session) -> list[TaskOut]:
 @app.post("/chat")
 async def chat(body: ChatIn, session: Session, claude: Claude) -> ChatOut:
     try:
-        result = await agent.ask(claude, session, body.question)
-    except agent.AgentError as error:
+        result = await graph.ask(claude, session, body.question)
+    except AgentError as error:
         raise HTTPException(502, str(error)) from error
     except anthropic.AuthenticationError as error:
         raise HTTPException(502, "Claude rejected the API key. Check ANTHROPIC_API_KEY.") from error

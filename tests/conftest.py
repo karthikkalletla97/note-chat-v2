@@ -1,5 +1,6 @@
 """Tests use a real Postgres, a fake Claude and fake models, so they are free and repeatable."""
 
+import json
 import os
 import re
 import zlib
@@ -36,6 +37,9 @@ class FakeClaude:
 
     def will_say(self, text: str, stop_reason: str = "end_turn") -> None:
         self._add([TextBlock(type="text", text=text)], stop_reason)
+
+    def will_plan(self, find: str | None = None, change: str | None = None) -> None:
+        self.will_say(json.dumps({"find": find, "change": change}))
 
     def will_call(self, *calls: tuple[str, dict], stop_reason: str = "tool_use") -> None:
         blocks = [

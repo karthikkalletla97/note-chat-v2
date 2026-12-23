@@ -7,7 +7,7 @@ by name, and run_tool() checks the input and runs the function.
 
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -209,8 +209,12 @@ TOOLS: dict[str, Tool] = {
 }
 
 
-def tool_definitions() -> list[dict[str, Any]]:
-    """The tool list in the shape the Claude API expects."""
+READ_TOOLS = [name for name, tool in TOOLS.items() if not tool.changes_data]
+WRITE_TOOLS = [name for name, tool in TOOLS.items() if tool.changes_data]
+
+
+def tool_definitions(names: Collection[str] = TOOLS) -> list[dict[str, Any]]:
+    """The named tools in the shape the Claude API expects."""
     return [
         {
             "name": name,
@@ -218,17 +222,20 @@ def tool_definitions() -> list[dict[str, Any]]:
             "input_schema": tool.input_model.model_json_schema(),
         }
         for name, tool in TOOLS.items()
+        if name in names
     ]
 
 
-async def run_tool(session: AsyncSession, name: str, raw_input: Any) -> tuple[str, bool]:
-    """Run one tool. Returns (text for Claude, is_error).
+async def run_tool(
+    session: AsyncSession, name: str, raw_input: Any, allowed: Collection[str] = TOOLS
+) -> tuple[str, bool]:
+    """Run one tool, if it is allowed. Returns (text for Claude, is_error).
 
     Errors go back to Claude as text instead of crashing the request, so it can fix its input and
     try again, or tell the user what went wrong.
     """
     tool = TOOLS.get(name)
-    if tool is None:
+    if tool is None or name not in allowed:
         return f"There is no tool called {name}.", True
     try:
         result = await tool.run(session, tool.input_model.model_validate(raw_input))

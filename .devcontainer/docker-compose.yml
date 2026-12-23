@@ -7,6 +7,11 @@ services:
     network_mode: service:db
     # "." is the repo root, because paths are relative to the first compose file.
     volumes: [".:/workspaces/note-chat-v2:cached"]
+    # The database is on localhost here, but Redis has its own address.
+    environment:
+      REDIS_URL: redis://redis:6379
     depends_on:
+      redis:
+        condition: service_started
       db:
         condition: service_healthy

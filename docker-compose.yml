@@ -15,5 +15,11 @@ services:
       interval: 2s
       retries: 30
 
+  redis:
+    # Only a cache and a counter, so it's fine to lose everything when it stops.
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--maxmemory", "100mb", "--maxmemory-policy", "allkeys-lru"]
+    ports: ["6379:6379"]
+
 volumes:
   dbdata:

@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, time
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import cache
 from app.db import SessionLocal, create_tables, engine
 from app.models import Base, Contact, Note, Stage
 from app.search import make_chunks
@@ -158,6 +159,7 @@ async def main(reset: bool) -> None:
             print("The database already has contacts, so nothing was added.")
             return
         await seed(session)
+        await cache.notes_changed()
         print(f"Added {len(CUSTOMERS)} sample customers.")
 
 

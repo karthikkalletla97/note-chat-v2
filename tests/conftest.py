@@ -7,13 +7,14 @@ import zlib
 
 import pytest
 from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
+from fakeredis import FakeAsyncRedis
 from httpx import ASGITransport, AsyncClient
 from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app import embeddings
+from app import cache, embeddings
 from app.db import get_session
 from app.main import app, get_claude, get_saver
 from app.models import EMBEDDING_SIZE, Base
@@ -92,6 +93,13 @@ def fake_models(monkeypatch):
     monkeypatch.setattr(embeddings, "embed_texts", embed_texts)
     monkeypatch.setattr(embeddings, "embed_query", embed_query)
     monkeypatch.setattr(embeddings, "rerank_scores", rerank_scores)
+
+
+@pytest.fixture(autouse=True)
+def fake_redis(monkeypatch):
+    fake = FakeAsyncRedis(decode_responses=True)
+    monkeypatch.setattr(cache, "redis", fake)
+    return fake
 
 
 @pytest.fixture

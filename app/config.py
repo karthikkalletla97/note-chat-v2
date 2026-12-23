@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/notechat"
+    redis_url: str = "redis://localhost:6379"
+    questions_per_minute: int = 10
     anthropic_api_key: str | None = None
     claude_model: str = "claude-opus-5-6"
     # Traces go to LangSmith only when this is set.

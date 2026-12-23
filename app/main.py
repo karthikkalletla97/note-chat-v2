@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import graph
+from app import cache, graph
 from app.agent import AgentError
 from app.config import settings
 from app.db import create_tables, get_session, open_saver
@@ -125,7 +125,8 @@ class ChatOut(BaseModel):
 @app.get("/health")
 async def health(session: Session) -> dict[str, str]:
     await session.execute(text("select 1"))
-    return {"status": "ok"}
+    # Redis being down is worth knowing, but the app still works, so the status stays ok.
+    return {"status": "ok", "redis": "ok" if await cache.is_up() else "down"}
 
 
 @app.post("/contacts", status_code=201)
@@ -150,6 +151,7 @@ async def add_note(body: NoteIn, session: Session) -> NoteOut:
     note = Note(text=body.text, contact_id=body.contact_id, chunks=chunks)
     session.add(note)
     await session.commit()
+    await cache.notes_changed()
     return NoteOut.model_validate(note)
 
 
@@ -157,6 +159,15 @@ async def add_note(body: NoteIn, session: Session) -> NoteOut:
 async def list_tasks(session: Session) -> list[TaskOut]:
     tasks = await session.scalars(select(Task).order_by(Task.id))
     return [TaskOut.model_validate(task) for task in tasks]
+
+
+async def limit_questions(request: Request) -> None:
+    # There is no login yet, so the caller's address is the best way to tell people apart.
+    who = request.client.host if request.client else "unknown"
+    if await cache.too_many_questions(who):
+        raise HTTPException(
+            429, "Too many questions. Try again in a minute.", headers={"Retry-After": "60"}
+        )
 
 
 @contextmanager
@@ -175,7 +186,7 @@ def claude_errors():
         raise HTTPException(502, "The Claude API call failed.") from error
 
 
-@app.post("/chat")
+@app.post("/chat", dependencies=[Depends(limit_questions)])
 async def chat(body: ChatIn, session: Session, claude: Claude, saver: Saver) -> ChatOut:
     """Ask something. If the reply has an approval_id, nothing is saved until you approve it."""
     with claude_errors():

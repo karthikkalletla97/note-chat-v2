@@ -15,12 +15,19 @@ dependencies = [
   "pgvector>=0.5.1",
   "psycopg[binary]>=3.3.10",
   "pydantic-settings",
+  "redis>=8.2.1",
   "sqlalchemy[asyncio]",
   "uvicorn[standard]",
 ]
 
 [dependency-groups]
-dev = ["httpx", "pytest", "pytest-asyncio", "ruff"]
+dev = [
+    "fakeredis>=2.42.0",
+    "httpx",
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

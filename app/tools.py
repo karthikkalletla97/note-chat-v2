@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import search
+from app import cache, search
 from app.models import Contact, Stage, Task
 from app.redact import redact
 
@@ -104,16 +104,19 @@ async def get_task(session: AsyncSession, task_id: int) -> Task:
 
 
 async def search_notes(session: AsyncSession, args: SearchNotesInput) -> Any:
-    hits = await search.search_notes(session, args.query, args.limit)
-    return [
-        {
-            "note_id": hit.note_id,
-            "contact_id": hit.contact_id,
-            "date": hit.created_at.date().isoformat(),
-            "text": hit.text,
-        }
-        for hit in hits
-    ]
+    async def run() -> list[dict[str, Any]]:
+        hits = await search.search_notes(session, args.query, args.limit)
+        return [
+            {
+                "note_id": hit.note_id,
+                "contact_id": hit.contact_id,
+                "date": hit.created_at.date().isoformat(),
+                "text": hit.text,
+            }
+            for hit in hits
+        ]
+
+    return await cache.cached_search(args.query, args.limit, run)
 
 
 async def find_contacts(session: AsyncSession, args: FindContactsInput) -> Any:

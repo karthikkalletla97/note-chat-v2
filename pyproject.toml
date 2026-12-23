@@ -1,0 +1,25 @@
+[project]
+name = "note-chat-v2"
+version = "0.1.0"
+description = "CRM assistant where Claude calls tools to read and update customer data"
+requires-python = ">=3.11"
+dependencies = [
+  "anthropic",
+  "asyncpg",
+  "fastapi",
+  "pydantic-settings",
+  "sqlalchemy[asyncio]",
+  "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = ["httpx", "pytest", "pytest-asyncio", "ruff"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100

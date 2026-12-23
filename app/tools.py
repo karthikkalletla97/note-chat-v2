@@ -1,0 +1,188 @@
+"""The tools Claude can call.
+
+A tool has three parts: an input model (what Claude must send), a description (when Claude should
+use it) and a function (what our code does). Claude never touches the database. It asks for a tool
+by name, and run_tool() checks the input and runs the function.
+"""
+
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import search
+from app.models import Contact, Stage, Task
+
+logger = logging.getLogger(__name__)
+
+
+class ToolError(Exception):
+    """A problem Claude can fix or explain, such as an id that doesn't exist."""
+
+
+class ToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SearchNotesInput(ToolInput):
+    query: str = Field(description="Words likely to appear in the note, including any names.")
+    limit: int = Field(default=5, ge=1, le=20, description="How many notes to return.")
+
+
+class FindContactsInput(ToolInput):
+    text: str | None = Field(
+        default=None, description="Part of a name or company. Leave out to list every contact."
+    )
+
+
+class UpdateContactInput(ToolInput):
+    contact_id: int = Field(description="The id from find_contacts.")
+    stage: Stage | None = Field(default=None, description="New deal stage.")
+    budget_usd: int | None = Field(default=None, ge=0, description="New budget in whole dollars.")
+    email: str | None = Field(default=None, description="New email address.")
+
+
+class CreateTaskInput(ToolInput):
+    title: str = Field(min_length=1, max_length=300, description="What needs to be done.")
+    contact_id: int | None = Field(
+        default=None, description="The id from find_contacts, if the task is about a contact."
+    )
+    due_date: date | None = Field(default=None, description="Due date as YYYY-MM-DD.")
+
+
+def contact_to_dict(contact: Contact) -> dict[str, Any]:
+    return {
+        "id": contact.id,
+        "name": contact.name,
+        "company": contact.company,
+        "email": contact.email,
+        "stage": contact.stage,
+        "budget_usd": contact.budget_usd,
+    }
+
+
+async def get_contact(session: AsyncSession, contact_id: int) -> Contact:
+    contact = await session.get(Contact, contact_id)
+    if contact is None:
+        raise ToolError(f"No contact has id {contact_id}. Use find_contacts to get the right id.")
+    return contact
+
+
+async def search_notes(session: AsyncSession, args: SearchNotesInput) -> Any:
+    hits = await search.search_notes(session, args.query, args.limit)
+    return [
+        {
+            "note_id": hit.note_id,
+            "contact_id": hit.contact_id,
+            "date": hit.created_at.date().isoformat(),
+            "text": hit.text,
+        }
+        for hit in hits
+    ]
+
+
+async def find_contacts(session: AsyncSession, args: FindContactsInput) -> Any:
+    query = select(Contact).order_by(Contact.name)
+    if args.text:
+        query = query.where(
+            or_(
+                Contact.name.icontains(args.text, autoescape=True),
+                Contact.company.icontains(args.text, autoescape=True),
+            )
+        )
+    return [contact_to_dict(contact) for contact in await session.scalars(query)]
+
+
+async def update_contact(session: AsyncSession, args: UpdateContactInput) -> Any:
+    changes = args.model_dump(exclude={"contact_id"}, exclude_none=True)
+    if not changes:
+        raise ToolError("Nothing to change. Send at least one of stage, budget_usd or email.")
+    contact = await get_contact(session, args.contact_id)
+    for field, value in changes.items():
+        setattr(contact, field, value)
+    await session.commit()
+    return contact_to_dict(contact)
+
+
+async def create_task(session: AsyncSession, args: CreateTaskInput) -> Any:
+    if args.contact_id is not None:
+        await get_contact(session, args.contact_id)
+    task = Task(title=args.title, contact_id=args.contact_id, due_date=args.due_date)
+    session.add(task)
+    await session.commit()
+    return {"id": task.id, "title": task.title, "due_date": task.due_date}
+
+
+@dataclass
+class Tool:
+    description: str
+    input_model: type[ToolInput]
+    run: Callable[[AsyncSession, Any], Awaitable[Any]]
+
+
+TOOLS: dict[str, Tool] = {
+    "search_notes": Tool(
+        "Search the text of customer notes. Use this for anything said or done in meetings and "
+        "calls: pain points, timelines, next steps, who attended.",
+        SearchNotesInput,
+        search_notes,
+    ),
+    "find_contacts": Tool(
+        "Look up contacts with their id, company, email, deal stage and budget. Use this to get "
+        "the id before update_contact or create_task, or to compare contacts.",
+        FindContactsInput,
+        find_contacts,
+    ),
+    "update_contact": Tool(
+        "Change a contact's stage, budget or email. Use only when the user asks for the change.",
+        UpdateContactInput,
+        update_contact,
+    ),
+    "create_task": Tool(
+        "Create a follow up task. Use only when the user asks for a task or reminder.",
+        CreateTaskInput,
+        create_task,
+    ),
+}
+
+
+def tool_definitions() -> list[dict[str, Any]]:
+    """The tool list in the shape the Claude API expects."""
+    return [
+        {
+            "name": name,
+            "description": tool.description,
+            "input_schema": tool.input_model.model_json_schema(),
+        }
+        for name, tool in TOOLS.items()
+    ]
+
+
+async def run_tool(session: AsyncSession, name: str, raw_input: Any) -> tuple[str, bool]:
+    """Run one tool. Returns (text for Claude, is_error).
+
+    Errors go back to Claude as text instead of crashing the request, so it can fix its input and
+    try again, or tell the user what went wrong.
+    """
+    tool = TOOLS.get(name)
+    if tool is None:
+        return f"There is no tool called {name}.", True
+    try:
+        result = await tool.run(session, tool.input_model.model_validate(raw_input))
+    except ValidationError as error:
+        problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()]
+        return "Invalid input. " + "; ".join(problems), True
+    except ToolError as error:
+        return str(error), True
+    except Exception:
+        # Log the details for us. Don't show database internals to the model.
+        logger.exception("Tool %s failed", name)
+        await session.rollback()
+        return f"{name} failed because of an internal error.", True
+    return json.dumps(result, default=str), False

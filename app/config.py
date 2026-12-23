@@ -1,0 +1,16 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Read from environment variables, or from a .env file."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/notechat"
+    anthropic_api_key: str | None = None
+    claude_model: str = "claude-opus-5-6"
+    # Most Claude calls allowed for one question. Stops a confused agent from looping forever.
+    max_agent_turns: int = 8
+
+
+settings = Settings()

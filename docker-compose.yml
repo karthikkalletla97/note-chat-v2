@@ -1,0 +1,12 @@
+services:
+  db:
+    # Plain Postgres plus the pgvector extension, which step 2 will use.
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: notechat
+    ports: ["5432:5432"]
+    volumes: ["dbdata:/var/lib/postgresql/data"]
+
+volumes:
+  dbdata:

@@ -1,2 +1,51 @@
-# note-chat-v2
-Rebuild this using Python and Fast API
+# Note Chat v2
+
+A CRM assistant. You ask a question in plain English, and Claude decides which tools to call to
+read notes, look up contacts, update a deal or create a task.
+
+Built with Python, FastAPI, SQLAlchemy, Postgres and the Claude API.
+
+## Run it
+
+You need [uv](https://docs.astral.sh/uv/), Docker and a Claude API key. Copy `.env.example` to
+`.env` and put your key in it. Then:
+
+```
+docker compose up -d --wait
+uv run python -m app.seed
+uv run uvicorn app.main:app --reload
+```
+
+Open http://localhost:8000/docs, choose `POST /chat` and try:
+
+- What is John's budget?
+- Compare John and Jane.
+- Move Jane to negotiation and remind me to send her pricing on Friday.
+
+The reply lists every tool Claude called, so you can see how it got there.
+
+The default model is Claude Opus 5.6, which requires 30 day data retention on your Claude account.
+Set `CLAUDE_MODEL` in `.env` to use another one.
+
+## Test it
+
+```
+docker compose exec db createdb -U postgres notechat_test
+uv run pytest
+```
+
+Tests use a real Postgres and a fake Claude, so they cost nothing.
+
+## Evaluate it
+
+```
+uv run python -m evals.run            # search only, free
+uv run python -m evals.run --answers  # full answers, calls Claude 50+ times and costs money
+```
+
+## Not built yet
+
+Vector search, MCP server, multiple agents, approval before writes, and AWS deployment. Claude can
+currently change data without a confirmation step, so use sample data only. There is also no login.
+
+How it works and why: [WALKTHROUGH.md](WALKTHROUGH.md)

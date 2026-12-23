@@ -1,6 +1,6 @@
 """Score the 50 v1 questions against the sample data.
 
-  uv run python -m evals.run            search only, free, no API key
+  uv run python -m evals.run            search only, compares all four modes, free
   uv run python -m evals.run --answers  full answers from Claude, needs a key and costs money
 
 Search passes when the top 3 notes include every person the question expects (John, Jane or both).
@@ -20,7 +20,7 @@ from app import agent
 from app.db import SessionLocal
 from app.main import get_claude
 from app.models import Contact
-from app.search import search_notes
+from app.search import Mode, search_notes
 
 QUERIES = json.loads((Path(__file__).parent / "queries.json").read_text())["testQueries"]
 PEOPLE = {"john": "John Miller", "jane": "Jane Cooper"}
@@ -29,15 +29,16 @@ PEOPLE = {"john": "John Miller", "jane": "Jane Cooper"}
 async def score_search() -> None:
     async with SessionLocal() as session:
         names = {c.id: c.name for c in await session.scalars(select(Contact))}
-        missed = []
-        for item in QUERIES:
-            expected = {PEOPLE[word] for word in item["expectedKeywords"] if word in PEOPLE}
-            hits = await search_notes(session, item["query"], limit=3)
-            if not expected <= {names.get(hit.contact_id) for hit in hits}:
-                missed.append(item)
-    report("Search, right person in top 3", len(QUERIES) - len(missed))
-    for item in missed:
-        print(f"  missed {item['id']:>2}: {item['query']}")
+        for mode in Mode:
+            missed = []
+            for item in QUERIES:
+                expected = {PEOPLE[word] for word in item["expectedKeywords"] if word in PEOPLE}
+                hits = await search_notes(session, item["query"], limit=3, mode=mode)
+                if not expected <= {names.get(hit.contact_id) for hit in hits}:
+                    missed.append(item)
+            report(f"{mode:<9} right person in top 3", len(QUERIES) - len(missed))
+            for item in missed:
+                print(f"    missed {item['id']:>2}: {item['query']}")
 
 
 async def score_answers() -> None:

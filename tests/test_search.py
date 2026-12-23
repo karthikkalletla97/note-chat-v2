@@ -1,11 +1,17 @@
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import delete
+
+from app.models import NoteChunk
 from app.search import (
     CHUNK_WORDS,
     OVERLAP_WORDS,
+    Mode,
+    SearchHit,
     bm25_scores,
     chunk_text,
     jaccard,
+    merge,
     metadata_score,
     names_in,
     search_notes,
@@ -55,5 +61,34 @@ async def test_search_ranks_the_right_note_first(session):
     assert "$50k" in hits[0].text
 
 
-async def test_search_returns_nothing_without_shared_words(session):
-    assert await search_notes(session, "zebra") == []
+async def test_keyword_search_needs_a_shared_word(session):
+    assert await search_notes(session, "unhappy", mode=Mode.KEYWORD) == []
+
+
+async def test_vector_search_finds_the_same_meaning_in_other_words(session):
+    hits = await search_notes(session, "unhappy", mode=Mode.VECTOR)
+    assert "Frustrated" in hits[0].text
+
+
+def hit(chunk_id: int) -> SearchHit:
+    return SearchHit(chunk_id, 1, None, "", datetime.now(UTC), 0.0)
+
+
+def test_merge_prefers_what_both_lists_found():
+    merged = merge([hit(1), hit(2)], [hit(3), hit(2)])
+    assert merged[0].chunk_id == 2
+    assert len(merged) == 3
+
+
+async def test_reranker_has_the_final_say(session, monkeypatch):
+    async def prefers_spanish(query, texts):
+        return [1.0 if "Spanish" in text else 0.0 for text in texts]
+
+    monkeypatch.setattr("app.embeddings.rerank_scores", prefers_spanish)
+    hits = await search_notes(session, "What is John's budget?")
+    assert "Spanish" in hits[0].text
+
+
+async def test_empty_database_finds_nothing(session):
+    await session.execute(delete(NoteChunk))
+    assert await search_notes(session, "budget") == []

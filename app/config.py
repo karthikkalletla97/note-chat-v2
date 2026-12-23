@@ -9,7 +9,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/notechat"
     anthropic_api_key: str | None = None
     claude_model: str = "claude-opus-5-6"
-    # Most Claude calls allowed for one question. Stops a confused agent from looping forever.
+    # Traces go to LangSmith only when this is set.
+    langsmith_api_key: str | None = None
+    langsmith_project: str = "note-chat-v2"
+    # Most Claude calls allowed for one agent. Stops a confused agent from looping forever.
     max_agent_turns: int = 8
 
 

@@ -11,16 +11,24 @@ async def test_chat_runs_the_tools_claude_asks_for(client, claude):
     claude.will_call(
         ("create_task", {"title": "Send contract", "contact_id": john, "due_date": "2027-01-08"})
     )
-    claude.will_say("Done. I added a task to send John the contract by January 8.")
+    claude.will_say("Ready for your approval.")
 
-    body = (await client.post("/chat", json={"question": "Remind me to send John it"})).json()
+    waiting = (await client.post("/chat", json={"question": "Remind me to send John it"})).json()
+    assert (await client.get("/tasks")).json() == []
+    assert [change["description"] for change in waiting["changes"]] == [
+        'Add task "Send contract" for John Miller, due 2027-01-08'
+    ]
 
-    assert body["answer"].startswith("Done.")
+    url = f"/approvals/{waiting['approval_id']}"
+    body = (await client.post(url, json={"approve": True})).json()
+
+    assert body["answer"].startswith("Done:")
+    assert body["approval_id"] is None
     called = [(call["agent"], call["name"]) for call in body["tool_calls"]]
     assert called == [
         ("retriever", "find_contacts"),
         ("retriever", "search_notes"),
-        ("action", "create_task"),
+        ("approval", "create_task"),
     ]
     assert (body["input_tokens"], body["output_tokens"]) == (50, 25)
     tasks = (await client.get("/tasks")).json()

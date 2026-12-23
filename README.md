@@ -3,7 +3,7 @@
 A CRM assistant. You ask a question in plain English, and Claude decides which tools to call to
 read notes, look up contacts, update a deal or create a task.
 
-Three agents share the work: one plans, one looks things up, and one makes changes.
+Three agents share the work: one plans, one looks things up, and one prepares changes. Nothing is saved until you approve it.
 
 Built with Python, FastAPI, LangGraph, SQLAlchemy, Postgres with pgvector and the Claude API. The search models run locally.
 
@@ -41,6 +41,9 @@ In the docs page, choose `POST /chat` and ask:
 - Compare John and Jane.
 - Move Jane to negotiation and remind me to send her pricing on Friday.
 
+If the reply has an `approval_id`, a change is waiting for you. Read `changes`, then approve it with
+`POST /approvals/{approval_id}` and `{"approve": true}`, or send `false` to cancel.
+
 The reply lists every tool Claude called and which agent called it, so you can see how it got there.
 
 The default model is Claude Opus 5.6, which requires 30 day data retention on your Claude account.
@@ -59,6 +62,12 @@ uv run python examples/mcp_client.py
 "Chat: Open Customizations", choose MCP Servers and start `note-chat`. Then ask the chat "Use
 note-chat to find Jane's company". The app brings its own model, so this doesn't use your Claude
 API key.
+
+## See what the agents did (LangSmith)
+
+Add `LANGSMITH_API_KEY=...` to `.env` and restart. Each question then shows up in the `note-chat-v2`
+project on smith.langchain.com, with every agent and Claude call. Card numbers, SSNs, emails and
+phone numbers are removed first. Names and the rest of the note text are not, so use sample data.
 
 ## After pulling new code
 
@@ -88,7 +97,7 @@ uv run python -m evals.run --answers  # full answers, calls Claude 100+ times an
 
 ## Not built yet
 
-Approval before writes, and AWS deployment. Claude can
-currently change data without a confirmation step, so use sample data only. There is also no login.
+Login, caching and AWS deployment. Changes made through the MCP server are saved right away, because
+there the app that connects is the one that asks you.
 
 How it works and why: [WALKTHROUGH.md](WALKTHROUGH.md)

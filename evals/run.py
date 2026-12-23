@@ -17,6 +17,7 @@ import json
 import time
 from pathlib import Path
 
+from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select
 
 from app import graph
@@ -62,7 +63,7 @@ async def score_answers() -> None:
     async with SessionLocal() as session:
         for item in QUERIES:
             try:
-                result = await graph.ask(get_claude(), session, item["query"])
+                result = await graph.ask(get_claude(), session, InMemorySaver(), item["query"])
             except AgentError as error:
                 print(f"  {item['id']:>2} error: {error}")
                 continue

@@ -1,5 +1,5 @@
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
 from functools import lru_cache
@@ -7,7 +7,8 @@ from typing import Annotated, Any
 
 import anthropic
 from anthropic import AsyncAnthropic
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,9 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import graph
 from app.agent import AgentError
 from app.config import settings
-from app.db import create_tables, get_session
+from app.db import create_tables, get_session, open_saver
 from app.models import Contact, Note, Stage, Task
 from app.search import make_chunks
+from app.tracing import traced
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx2").setLevel(logging.WARNING)  # it logs every web request
@@ -25,9 +27,12 @@ logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     await create_tables()
-    yield
+    # Keeps questions that are waiting for approval, so they survive a restart.
+    async with open_saver(settings.database_url) as saver:
+        app.state.saver = saver
+        yield
 
 
 app = FastAPI(title="Note Chat v2", lifespan=lifespan)
@@ -38,11 +43,17 @@ def get_claude() -> AsyncAnthropic:
     if not settings.anthropic_api_key:
         raise HTTPException(503, "ANTHROPIC_API_KEY is not set. Add it to .env and restart.")
     # The SDK already retries rate limits and server errors, waiting longer each time.
-    return AsyncAnthropic(api_key=settings.anthropic_api_key, max_retries=3, timeout=60)
+    claude = AsyncAnthropic(api_key=settings.anthropic_api_key, max_retries=3, timeout=60)
+    return traced(claude)
+
+
+def get_saver(request: Request) -> BaseCheckpointSaver:
+    return request.app.state.saver
 
 
 Session = Annotated[AsyncSession, Depends(get_session)]
 Claude = Annotated[AsyncAnthropic, Depends(get_claude)]
+Saver = Annotated[BaseCheckpointSaver, Depends(get_saver)]
 
 
 class ContactIn(BaseModel):
@@ -82,6 +93,16 @@ class ChatIn(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
 
 
+class DecisionIn(BaseModel):
+    approve: bool
+
+
+class ChangeOut(BaseModel):
+    tool: str
+    input: Any
+    description: str
+
+
 class ToolCallOut(BaseModel):
     agent: str
     name: str
@@ -92,6 +113,9 @@ class ToolCallOut(BaseModel):
 
 class ChatOut(BaseModel):
     answer: str
+    plan: graph.Plan
+    approval_id: str | None
+    changes: list[ChangeOut]
     tool_calls: list[ToolCallOut]
     input_tokens: int
     output_tokens: int
@@ -135,10 +159,11 @@ async def list_tasks(session: Session) -> list[TaskOut]:
     return [TaskOut.model_validate(task) for task in tasks]
 
 
-@app.post("/chat")
-async def chat(body: ChatIn, session: Session, claude: Claude) -> ChatOut:
+@contextmanager
+def claude_errors():
+    """Turns a failed agent run into a clear HTTP error."""
     try:
-        result = await graph.ask(claude, session, body.question)
+        yield
     except AgentError as error:
         raise HTTPException(502, str(error)) from error
     except anthropic.AuthenticationError as error:
@@ -148,4 +173,24 @@ async def chat(body: ChatIn, session: Session, claude: Claude) -> ChatOut:
     except anthropic.APIError as error:
         logger.exception("Claude API call failed")
         raise HTTPException(502, "The Claude API call failed.") from error
+
+
+@app.post("/chat")
+async def chat(body: ChatIn, session: Session, claude: Claude, saver: Saver) -> ChatOut:
+    """Ask something. If the reply has an approval_id, nothing is saved until you approve it."""
+    with claude_errors():
+        result = await graph.ask(claude, session, saver, body.question)
+    return ChatOut(**asdict(result))
+
+
+@app.post("/approvals/{approval_id}")
+async def decide(
+    approval_id: str, body: DecisionIn, session: Session, claude: Claude, saver: Saver
+) -> ChatOut:
+    """Approve or cancel the changes from an earlier /chat reply."""
+    try:
+        with claude_errors():
+            result = await graph.decide(claude, session, saver, approval_id, body.approve)
+    except graph.NothingToApprove as error:
+        raise HTTPException(409, "Nothing is waiting for approval with that id.") from error
     return ChatOut(**asdict(result))

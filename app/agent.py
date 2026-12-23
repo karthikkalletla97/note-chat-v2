@@ -41,8 +41,12 @@ async def run_agent(
     system: str,
     message: str,
     tools: list[str],
+    preview: bool = False,
 ) -> AgentResult:
-    """Run one agent until it answers. It can use only the tools named in `tools`."""
+    """Run one agent until it answers. It can use only the tools named in `tools`.
+
+    With preview=True its tools describe the change and don't make it.
+    """
     result = AgentResult()
     messages: list[Any] = [{"role": "user", "content": message}]
 
@@ -72,7 +76,7 @@ async def run_agent(
         for block in response.content:
             if block.type != "tool_use":
                 continue
-            output, is_error = await run_tool(session, block.name, block.input, tools)
+            output, is_error = await run_tool(session, block.name, block.input, tools, preview)
             logger.info("agent=%s tool=%s is_error=%s", name, block.name, is_error)
             result.tool_calls.append(ToolCall(name, block.name, block.input, output, is_error))
             tool_results.append(

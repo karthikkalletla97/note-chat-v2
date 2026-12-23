@@ -8,13 +8,14 @@ import zlib
 import pytest
 from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 from httpx import ASGITransport, AsyncClient
+from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app import embeddings
 from app.db import get_session
-from app.main import app, get_claude
+from app.main import app, get_claude, get_saver
 from app.models import EMBEDDING_SIZE, Base
 from app.seed import seed
 
@@ -112,9 +113,15 @@ def claude():
 
 
 @pytest.fixture
-async def client(session, claude):
+def saver():
+    return InMemorySaver()
+
+
+@pytest.fixture
+async def client(session, claude, saver):
     app.dependency_overrides[get_session] = lambda: session
     app.dependency_overrides[get_claude] = lambda: claude
+    app.dependency_overrides[get_saver] = lambda: saver
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield client
     app.dependency_overrides.clear()

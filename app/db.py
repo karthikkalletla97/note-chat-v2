@@ -1,5 +1,9 @@
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -20,3 +24,15 @@ async def get_session() -> AsyncIterator[AsyncSession]:
     """FastAPI dependency: one database session per request."""
     async with SessionLocal() as session:
         yield session
+
+
+@asynccontextmanager
+async def open_saver(database_url: str) -> AsyncIterator[AsyncPostgresSaver]:
+    """Where LangGraph stores questions that are waiting for approval. Uses its own driver."""
+    url = database_url.replace("+asyncpg", "")
+    async with AsyncConnectionPool(
+        url, max_size=5, open=False, kwargs={"autocommit": True, "row_factory": dict_row}
+    ) as pool:
+        saver = AsyncPostgresSaver(pool)
+        await saver.setup()  # creates its tables if they are missing
+        yield saver

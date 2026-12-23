@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import search
 from app.models import Contact, Stage, Task
+from app.redact import redact
 
 logger = logging.getLogger(__name__)
 
@@ -161,12 +162,38 @@ async def complete_task(session: AsyncSession, args: CompleteTasksInput) -> Any:
     return task_to_dict(task)
 
 
+# Previews say what a change will do, in words a person can check. They read the real record, so the
+# person approves what the code will do and not what Claude says it will do. They change nothing.
+
+
+async def preview_update_contact(session: AsyncSession, args: UpdateContactInput) -> str:
+    contact = await get_contact(session, args.contact_id)
+    changes = args.model_dump(exclude={"contact_id"}, exclude_none=True)
+    if not changes:
+        raise ToolError("Nothing to change. Send at least one of stage, budget_usd or email.")
+    parts = [f"{field} from {getattr(contact, field)} to {new}" for field, new in changes.items()]
+    return f"Change {contact.name}: {', '.join(parts)}"
+
+
+async def preview_create_task(session: AsyncSession, args: CreateTaskInput) -> str:
+    text = f'Add task "{args.title}"'
+    if args.contact_id is not None:
+        text += f" for {(await get_contact(session, args.contact_id)).name}"
+    return f"{text}, due {args.due_date}" if args.due_date else text
+
+
+async def preview_complete_task(session: AsyncSession, args: CompleteTasksInput) -> str:
+    return f'Mark task "{(await get_task(session, args.task_id)).title}" as done'
+
+
 @dataclass
 class Tool:
     description: str
     input_model: type[ToolInput]
     run: Callable[[AsyncSession, Any], Awaitable[Any]]
     changes_data: bool = False
+    # Every tool that changes data needs one.
+    preview: Callable[[AsyncSession, Any], Awaitable[str]] | None = None
 
 
 TOOLS: dict[str, Tool] = {
@@ -193,18 +220,21 @@ TOOLS: dict[str, Tool] = {
         UpdateContactInput,
         update_contact,
         changes_data=True,
+        preview=preview_update_contact,
     ),
     "create_task": Tool(
         "Create a follow up task. Use only when the user asks for a task or reminder.",
         CreateTaskInput,
         create_task,
         changes_data=True,
+        preview=preview_create_task,
     ),
     "complete_task": Tool(
         "Mark a task as done. Use only when the user asks for a task to be done or completed.",
         CompleteTasksInput,
         complete_task,
         changes_data=True,
+        preview=preview_complete_task,
     ),
 }
 
@@ -227,9 +257,15 @@ def tool_definitions(names: Collection[str] = TOOLS) -> list[dict[str, Any]]:
 
 
 async def run_tool(
-    session: AsyncSession, name: str, raw_input: Any, allowed: Collection[str] = TOOLS
+    session: AsyncSession,
+    name: str,
+    raw_input: Any,
+    allowed: Collection[str] = TOOLS,
+    preview: bool = False,
 ) -> tuple[str, bool]:
     """Run one tool, if it is allowed. Returns (text for Claude, is_error).
+
+    With preview=True it checks the input and describes the change, but doesn't make it.
 
     Errors go back to Claude as text instead of crashing the request, so it can fix its input and
     try again, or tell the user what went wrong.
@@ -238,7 +274,8 @@ async def run_tool(
     if tool is None or name not in allowed:
         return f"There is no tool called {name}.", True
     try:
-        result = await tool.run(session, tool.input_model.model_validate(raw_input))
+        run = tool.preview if preview else tool.run
+        result = await run(session, tool.input_model.model_validate(raw_input))
     except ValidationError as error:
         problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()]
         return "Invalid input. " + "; ".join(problems), True
@@ -249,4 +286,5 @@ async def run_tool(
         logger.exception("Tool %s failed", name)
         await session.rollback()
         return f"{name} failed because of an internal error.", True
-    return json.dumps(result, default=str), False
+    text = result if isinstance(result, str) else json.dumps(result, default=str)
+    return redact(text), False

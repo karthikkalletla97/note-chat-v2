@@ -95,9 +95,75 @@ uv run python -m evals.run            # compares four kinds of search, free
 uv run python -m evals.run --answers  # full answers, calls Claude 100+ times and costs money
 ```
 
+## Run it on AWS
+
+This costs about $3 a day while it is on (US East, December 2026 prices), so turn it on for a demo and
+off again after. Do these in order, in the codespace terminal.
+
+**1. Install the tools and sign in.** `aws login` prints a link and asks for the code that page shows.
+Use an admin user and not the root user.
+
+```
+bash infra/install_tools.sh
+aws login --remote --profile signin --region us-east-1
+aws configure set credential_process "aws configure export-credentials --profile signin --format process" --profile note-chat
+export AWS_PROFILE=note-chat AWS_REGION=us-east-1
+aws sts get-caller-identity
+```
+
+**2. Make a place for Terraform's records.** Only the first time.
+
+```
+export BUCKET=note-chat-terraform-$(aws sts get-caller-identity --query Account --output text)
+aws s3 mb s3://$BUCKET
+aws s3api put-bucket-versioning --bucket $BUCKET --versioning-configuration Status=Enabled
+```
+
+**3. Set your values.** Find your address by opening https://checkip.amazonaws.com in the browser you
+will use for the demo. Don't look it up from the codespace, which has a different one.
+
+```
+cd infra
+cat > terraform.tfvars <<END
+allowed_ip  = "YOUR_ADDRESS"
+alert_email = "YOUR_EMAIL"
+END
+```
+
+**4. Look at the plan, then create it.** This is where the cost starts. It takes 10 to 15 minutes.
+
+```
+terraform init -backend-config="bucket=$BUCKET"
+terraform plan
+terraform apply
+```
+
+If a brand new AWS account complains about a "service linked role", wait a minute and run
+`terraform apply` again.
+
+**5. Store the Claude key.** Paste it when asked. Nothing shows as you paste.
+
+```
+read -rsp "Claude key: " K; aws secretsmanager put-secret-value --secret-id note-chat/anthropic-api-key --secret-string "$K"; unset K
+```
+
+**6. Deploy.** On GitHub, open Settings, then Secrets and variables, then Actions, then Variables. Add
+`IMAGE_REPOSITORY` and `DEPLOY_ROLE` with the values from `terraform output`. Then open the Actions
+page, choose "Test and deploy" and click "Run workflow" on `main`.
+
+**7. Open the `app_url`** from `terraform output`.
+
+**8. Turn it off.** This deletes the database too.
+
+```
+terraform destroy
+```
+
+Then check the Billing page the next day. Only the small bucket from step 2 should be left.
+
 ## Not built yet
 
-Login, memory between messages, and AWS deployment. Changes made through the MCP server are saved right away, because
+Login and memory between messages. Changes made through the MCP server are saved right away, because
 there the app that connects is the one that asks you.
 
 How it works and why: [WALKTHROUGH.md](WALKTHROUGH.md)

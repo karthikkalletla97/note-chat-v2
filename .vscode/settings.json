@@ -1,3 +1,5 @@
 {
-    "python.terminal.useEnvFile": true
+    "python.terminal.useEnvFile": true,
+    "python.terminal.activateEnvironment": false,
+    "python-envs.terminal.autoActivationType": "off"
 }

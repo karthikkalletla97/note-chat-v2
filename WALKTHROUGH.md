@@ -306,6 +306,54 @@ and doesn't run.
    its search differently the second time. What happens to the cache then?
 2. Send 11 questions in one minute. Which ones cost money?
 
+## Step 6b: AWS with Terraform
+
+```
+your browser -> load balancer -> app on Fargate -> Postgres (RDS)
+                                              \-> Redis (ElastiCache)
+                                              \-> Claude
+```
+
+Each arrow is also a firewall rule. The database accepts only the app, the app accepts only the load
+balancer, and the load balancer accepts only your home address.
+
+**What is Terraform?**
+You describe the servers you want in files. Terraform compares that with what exists, shows you the
+difference and makes it. The files are in Git, so you can review a change to the servers like any
+other code, build the same setup again, and delete all of it with one command.
+
+**What is Terraform state?**
+Its record of what it created. It is in S3 and not in the codespace, because if it is lost, Terraform
+no longer knows what to delete.
+
+**Why Fargate and not Kubernetes?**
+There is one container. Fargate runs it with no servers or cluster to look after. I use Kubernetes at
+work, where there are many services to manage. For one service it is extra cost and effort.
+
+**Where are the secrets?**
+In AWS Secrets Manager. AWS makes the database password itself. You enter the Claude key by hand.
+Neither is in Git, in the image or in Terraform's state. The app gets them when it starts.
+
+**How does GitHub deploy without an AWS key?**
+GitHub gives the job a signed token that says which repo and branch it runs for. AWS checks it and
+gives back a login that expires. There is no saved key to leak. This is called OIDC. The role can only
+push this image and restart this service.
+
+**Why is the app in a public subnet?**
+To reach Claude it needs a way out to the internet. The usual way from a private subnet is a NAT
+gateway, which would be among the most expensive parts here. The firewall still blocks visitors. For a
+company system I would pay for the private subnet.
+
+**What would you change for real customers?**
+Add a login and HTTPS, turn on database backups and deletion protection, and run two copies of the app
+and the database in different data centers.
+
+### Your turn
+
+1. Run `terraform plan` and read it before you apply. How many things will it create?
+2. Open the app from your phone with Wi-Fi off. Why doesn't it load?
+3. In `infra/network.tf`, follow a request from your browser to Postgres and name each rule it passes.
+
 ## Exercise from step 1: add a tool
 
 You did this one: `find_tasks` and `complete_task` are yours. Practice telling it as a story.

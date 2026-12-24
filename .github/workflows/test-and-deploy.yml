@@ -1,0 +1,54 @@
+name: Test and deploy
+
+on:
+  push:
+  # Deploying is a button on the Actions page, because AWS is switched on only for demos.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: notechat_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -h localhost" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v6
+      - run: pipx install uv
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+
+  deploy:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy
+    permissions:
+      contents: read
+      id-token: write # lets GitHub prove to AWS who is asking
+    env:
+      IMAGE: ${{ vars.IMAGE_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE }}
+          aws-region: us-east-1
+      - name: Build and push the image
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGE%%/*}"
+          docker build --tag "$IMAGE:latest" --tag "$IMAGE:$GITHUB_SHA" .
+          docker push --all-tags "$IMAGE"
+      - name: Start the new version and wait until it is healthy
+        run: |
+          aws ecs update-service --cluster note-chat --service note-chat --force-new-deployment --query service.status
+          aws ecs wait services-stable --cluster note-chat --services note-chat

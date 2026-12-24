@@ -1,6 +1,7 @@
 """The evals decide what we believe about the app, so their scoring is tested too."""
 
 import re
+from datetime import date
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
@@ -116,6 +117,7 @@ async def test_the_judge_returns_a_verdict(claude):
         claude, "q", ["a note"], ["find_contacts: stage lead"], "an answer"
     )
     assert (verdict.correct, verdict.made_up, tokens_in, tokens_out) == (True, False, 10, 5)
+    assert str(date.today()) in claude.requests[0]["system"]
     message = claude.requests[0]["messages"][0]["content"]
     assert "- a note" in message
     assert "stage lead" in message

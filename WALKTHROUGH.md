@@ -392,13 +392,17 @@ Compare the four searches with it. Don't promise 87% on a company's data.
 
 33 cases: questions, changes, follow ups, requests that are unclear, and tricks hidden in notes. A case passes only
 if the changes waiting for approval are exactly the expected ones, so one extra change is a failure.
-Claude can answer differently each time. `--times 3` runs each case three times to show how steady it is.
+The first full run passed 32 of 33. The one that failed looks like an unfair case: it asked for a task
+that Jane already had. Claude can answer differently each time. `--times 3` runs each case three times to show how steady it is.
 
 ### Answers
 
 The judge sees the notes and everything the app looked up. The first real run on December 24 showed why:
 the judge saw only the notes, so it called 3 of 5 correct answers made up, because they also used the
 contact record. Check the judge before you believe it.
+
+After that fix, the full run got all 40 answers right that were in the notes, and admitted it for all 20
+that weren't. These questions name the person and the notes are short, so this is an easy test.
 
 60 questions, and the notes have no answer to one in three. Those show whether the app admits it
 doesn't know or makes something up.
@@ -410,6 +414,11 @@ it only repeated the name from the question. A judge reads the meaning.
 **How do you know the judge is right?**
 Two checks. `--check-judge` gives it 45 answers where we already know the verdict. `--grade` lets you
 grade 20 answers without seeing the judge's verdict first, then counts how often you agree.
+
+**Did the judge pass its own check?**
+Not the first time. It matched 35 of 45 known answers. In 8 of the 10 misses it saw that the answer was
+wrong but also called it made up, because I never said how to treat "the notes don't say" when they do.
+The other 2 were unfair questions, where a note could count as an answer. I fixed both, so run it again to see the new score.
 
 **What can still go wrong with a judge?**
 The judge is the same model as the app, so both could share a blind spot. That is why a person grades

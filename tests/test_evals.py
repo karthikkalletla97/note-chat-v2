@@ -47,6 +47,13 @@ async def test_known_answers_fit_the_notes(dataset):
     known = answers.known_answers(dataset, 15)
     assert len(known) == 10 * 4 + 5
     for item, answer, correct, made_up in known:
+        if not item.has_answer:
+            assert not any(
+                fact in note
+                for topic in (item.topic, answers.ALIKE.get(item.topic, item.topic))
+                for fact in TOPICS[topic].values
+                for note in item.notes
+            )
         in_notes = any(
             answer.removeprefix("According to the notes: ").split(".")[0] in note
             for note in item.notes

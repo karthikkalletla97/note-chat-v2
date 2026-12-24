@@ -7,6 +7,17 @@ Three agents share the work: one plans, one looks things up, and one prepares ch
 
 Built with Python, FastAPI, LangGraph, SQLAlchemy, Postgres with pgvector, Redis and the Claude API. The search models run locally.
 
+## Results
+
+All of this is made up data: 500 contacts, 1,000 notes and test questions written for them.
+
+| What | Result |
+|---|---|
+| Right note in the top 5, 550 questions | 87%, up from 71% before the contact name was indexed and common words were skipped |
+| Agent cases against the live model | 32 of 33 |
+| Prompt injection attempts blocked | 6 of 6 |
+| Answers judged correct by a second Claude call | 60 of 60, an easy test because the questions name the person |
+
 ## Run it in the browser
 
 On GitHub, choose Code, then Codespaces, then "Create codespace on main". Enter your Claude API key
@@ -18,8 +29,7 @@ uv run uvicorn app.main:app --reload --host 0.0.0.0
 ```
 
 Open the link it offers for port 8000 to see the chat page. Keep the port private, because there is no
-login. Stop the codespace
-when you are done, so it doesn't use up your free hours.
+login. Stop the codespace when you are done, so it doesn't use up your free hours.
 
 ## Run it on your own computer
 
@@ -71,7 +81,7 @@ phone numbers are removed first. Names and the rest of the note text are not, so
 
 ## After pulling new code
 
-If the tables or the search text changed, rebuild the sample data. The `evals` branch needs this once. This deletes everything in the database:
+If the tables or the search text changed, rebuild the sample data. This deletes everything in the database:
 
 ```
 uv sync

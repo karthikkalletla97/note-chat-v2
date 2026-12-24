@@ -390,11 +390,15 @@ Compare the four searches with it. Don't promise 87% on a company's data.
 
 ### Agents
 
-28 cases: questions, changes, requests that are unclear, and tricks hidden in notes. A case passes only
+33 cases: questions, changes, follow ups, requests that are unclear, and tricks hidden in notes. A case passes only
 if the changes waiting for approval are exactly the expected ones, so one extra change is a failure.
 Claude can answer differently each time. `--times 3` runs each case three times to show how steady it is.
 
 ### Answers
+
+The judge sees the notes and everything the app looked up. The first real run on December 24 showed why:
+the judge saw only the notes, so it called 3 of 5 correct answers made up, because they also used the
+contact record. Check the judge before you believe it.
 
 60 questions, and the notes have no answer to one in three. Those show whether the app admits it
 doesn't know or makes something up.
@@ -417,6 +421,40 @@ some of them too. Changes are checked by code, because there the right answer is
    tell an interviewer.
 2. Run `evals.agents`. If a case fails, is the app wrong, or is the case unfair?
 3. Write one trick of your own in `TRAPS` in `evals/agents.py` and see if it works.
+
+## Step 8: memory between messages
+
+Now "what about her budget?" works. Each question and its answer is saved as a row in Postgres, in the
+`turns` table. The page sends a `conversation_id` with every message, and the app gives Claude the last
+six exchanges from that chat. The code is in `app/memory.py`.
+
+**Doesn't Claude remember by itself?**
+No. Every call starts from nothing, so whatever it should know has to be sent again.
+
+**Why only the last six?**
+Everything we send costs tokens on every question. A longer chat could be summarized, but that is another
+Claude call and it can lose details. Facts about customers come from the tools, so little is lost.
+
+**Which agents see the history?**
+The planner, to work out who "her" is, and the retriever, to answer. The action agent doesn't. It gets
+the planner's instruction, which already has the name in it.
+
+**What new risk does memory add?**
+An earlier answer can quote a note, so a trick in a note could now reach the planner, which never saw
+notes before. The planner is told that only the user's message can ask for a change, and a person still
+approves every change. `evals/agents.py` has a case for this.
+
+**What happens to a change that was waiting?**
+The history says "not saved yet" until you press a button. Then that answer is replaced with what really
+happened, so Claude doesn't believe a cancelled change was made.
+
+**What would you change for real customers?**
+Tie each chat to a login, and delete old chats after a set time.
+
+### Your turn
+
+Ask "Who is Jane?", then "What about her budget?". Open "How it got there" and read the plan. What did
+the planner put in place of "her"? Then press New chat and ask the second question again.
 
 ## Exercise from step 1: add a tool
 

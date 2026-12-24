@@ -96,6 +96,15 @@ function details(reply) {
   return box;
 }
 
+// Sent with every question so the app remembers the ones before it.
+let conversationId = null;
+
+function newChat() {
+  conversationId = null;
+  $("chat").replaceChildren($("examples"));
+  $("question").focus();
+}
+
 const busy = () => $("ask").querySelector("button").disabled;
 
 async function ask(question) {
@@ -103,13 +112,15 @@ async function ask(question) {
   const box = make("div", "reply", "Working on it…");
   $("chat").append(make("div", "question", question), box);
   box.scrollIntoView({ block: "end" });
-  send.disabled = true;
+  send.disabled = $("new-chat").disabled = true;
   try {
-    showReply(box, await api("/chat", { question }));
+    const reply = await api("/chat", { question, conversation_id: conversationId });
+    conversationId = reply.conversation_id;
+    showReply(box, reply);
   } catch (error) {
     box.replaceChildren(make("p", "error", error.message));
   }
-  send.disabled = false;
+  send.disabled = $("new-chat").disabled = false;
   box.scrollIntoView({ block: "nearest" });
 }
 
@@ -160,6 +171,8 @@ $("ask").onsubmit = (event) => {
   $("question").value = "";
   ask(question);
 };
+
+$("new-chat").onclick = newChat;
 
 $("examples").onclick = (event) => {
   if (event.target.tagName === "BUTTON" && !busy()) ask(event.target.textContent);

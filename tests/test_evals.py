@@ -112,9 +112,13 @@ async def test_an_agent_case_fails_when_the_change_is_missing(session, claude):
 
 async def test_the_judge_returns_a_verdict(claude):
     claude.will_say('{"reason": "The note says so.", "correct": true, "made_up": false}')
-    verdict, tokens_in, tokens_out = await answers.judge(claude, "q", ["a note"], "an answer")
+    verdict, tokens_in, tokens_out = await answers.judge(
+        claude, "q", ["a note"], ["find_contacts: stage lead"], "an answer"
+    )
     assert (verdict.correct, verdict.made_up, tokens_in, tokens_out) == (True, False, 10, 5)
-    assert "- a note" in claude.requests[0]["messages"][0]["content"]
+    message = claude.requests[0]["messages"][0]["content"]
+    assert "- a note" in message
+    assert "stage lead" in message
 
 
 def test_you_grade_failed_answers_too():

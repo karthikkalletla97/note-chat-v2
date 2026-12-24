@@ -5,6 +5,7 @@ from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any
+from uuid import UUID, uuid4
 
 import anthropic
 from anthropic import AsyncAnthropic
@@ -16,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import cache, graph
+from app import cache, graph, memory
 from app.agent import AgentError
 from app.config import settings
 from app.db import create_tables, get_session, open_saver
@@ -97,6 +98,8 @@ class TaskOut(BaseModel):
 
 class ChatIn(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
+    # Send back the one from the last reply to continue that chat. Leave it out to start a new one.
+    conversation_id: UUID | None = None
 
 
 class DecisionIn(BaseModel):
@@ -119,6 +122,7 @@ class ToolCallOut(BaseModel):
 
 class ChatOut(BaseModel):
     answer: str
+    conversation_id: UUID | None = None
     plan: graph.Plan
     approval_id: str | None
     changes: list[ChangeOut]
@@ -201,9 +205,14 @@ def claude_errors():
 @app.post("/chat", dependencies=[Depends(limit_questions)])
 async def chat(body: ChatIn, session: Session, claude: Claude, saver: Saver) -> ChatOut:
     """Ask something. If the reply has an approval_id, nothing is saved until you approve it."""
+    conversation_id = str(body.conversation_id or uuid4())
+    history = await memory.recall(session, conversation_id)
     with claude_errors():
-        result = await graph.ask(claude, session, saver, body.question)
-    return ChatOut(**asdict(result))
+        result = await graph.ask(claude, session, saver, body.question, history)
+    await memory.remember(
+        session, conversation_id, body.question, result.answer, result.approval_id
+    )
+    return ChatOut(**asdict(result), conversation_id=conversation_id)
 
 
 @app.post("/approvals/{approval_id}")
@@ -216,4 +225,5 @@ async def decide(
             result = await graph.decide(claude, session, saver, approval_id, body.approve)
     except graph.NothingToApprove as error:
         raise HTTPException(409, "Nothing is waiting for approval with that id.") from error
+    await memory.remember_decision(session, approval_id, result.answer)
     return ChatOut(**asdict(result))

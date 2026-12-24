@@ -99,7 +99,7 @@ uv run python -m evals.search               # 1,000 notes, 550 questions, free, 
 These two call the real Claude and cost money. Each prints its cost, so start small:
 
 ```
-uv run python -m evals.agents --limit 3     # then without --limit for all 28 cases
+uv run python -m evals.agents --limit 3     # then without --limit for all 33 cases
 uv run python -m evals.answers --limit 5    # then without --limit for all 60 questions
 uv run python -m evals.answers --check-judge
 uv run python -m evals.answers --grade      # you grade 20 answers, free
@@ -173,7 +173,7 @@ Then check the Billing page the next day. Only the small bucket from step 2 shou
 
 ## Not built yet
 
-Login and memory between messages. Changes made through the MCP server are saved right away, because
+A login. Changes made through the MCP server are saved right away, because
 there the app that connects is the one that asks you.
 
 How it works and why: [WALKTHROUGH.md](WALKTHROUGH.md)

@@ -20,6 +20,7 @@ def get_langsmith() -> Client | None:
         return None
     return Client(
         api_key=settings.langsmith_api_key,
+        api_url=settings.langsmith_endpoint,
         anonymizer=create_anonymizer(lambda text, _path: redact_for_traces(text)),
     )
 

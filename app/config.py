@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     claude_model: str = "claude-opus-5-6"
     # Traces go to LangSmith only when this is set.
     langsmith_api_key: str | None = None
+    # Only for accounts outside the default US region. examples/check_langsmith.py finds it.
+    langsmith_endpoint: str | None = None
     langsmith_project: str = "note-chat-v2"
     # Most Claude calls allowed for one agent. Stops a confused agent from looping forever.
     max_agent_turns: int = 8

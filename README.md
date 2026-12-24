@@ -65,7 +65,7 @@ API key.
 
 ## See what the agents did (LangSmith)
 
-Add `LANGSMITH_API_KEY=...` to `.env` and restart. Each question then shows up in the `note-chat-v2`
+Add `LANGSMITH_API_KEY=...` to `.env`, run `uv run python -m examples.check_langsmith` and restart. Each question then shows up in the `note-chat-v2`
 project on smith.langchain.com, with every agent and Claude call. Card numbers, SSNs, emails and
 phone numbers are removed first. Names and the rest of the note text are not, so use sample data.
 

@@ -11,6 +11,8 @@ from app.search import (
     bm25_scores,
     chunk_text,
     jaccard,
+    keyword_search,
+    make_chunks,
     merge,
     metadata_score,
     names_in,
@@ -92,3 +94,12 @@ async def test_reranker_has_the_final_say(session, monkeypatch):
 async def test_empty_database_finds_nothing(session):
     await session.execute(delete(NoteChunk))
     assert await search_notes(session, "budget") == []
+
+
+async def test_search_finds_the_contact_when_the_note_has_only_a_first_name(session):
+    chunks = await make_chunks("Carla asked for a demo.", "Carla Novak")
+    assert chunks[0].text == "Carla Novak: Carla asked for a demo."
+
+
+async def test_keyword_search_ignores_common_words(session):
+    assert await keyword_search(session, "Who has their own?") == []

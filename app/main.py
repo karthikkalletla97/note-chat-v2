@@ -156,9 +156,10 @@ async def list_contacts(session: Session) -> list[ContactOut]:
 
 @app.post("/notes", status_code=201)
 async def add_note(body: NoteIn, session: Session) -> NoteOut:
-    if body.contact_id is not None and await session.get(Contact, body.contact_id) is None:
+    contact = await session.get(Contact, body.contact_id) if body.contact_id is not None else None
+    if body.contact_id is not None and contact is None:
         raise HTTPException(404, f"No contact has id {body.contact_id}")
-    chunks = await make_chunks(body.text)
+    chunks = await make_chunks(body.text, contact.name if contact else None)
     note = Note(text=body.text, contact_id=body.contact_id, chunks=chunks)
     session.add(note)
     await session.commit()

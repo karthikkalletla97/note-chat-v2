@@ -41,6 +41,13 @@ QUESTION_WORDS = {
     "can", "should", "list", "compare", "show", "find", "tell", "the", "customers", "customer",
 }  # fmt: skip
 
+# Too common to say anything about a note. Without this, "Who has..." matches every note with "who".
+COMMON_WORDS = QUESTION_WORDS | {
+    "about", "and", "any", "been", "but", "for", "from", "had", "has", "have", "her", "him", "his",
+    "into", "its", "not", "our", "out", "she", "that", "their", "them", "then", "there", "they",
+    "this", "was", "were", "whose", "will", "with", "would", "you", "your",
+}  # fmt: skip
+
 
 class Mode(StrEnum):
     """Which steps to run. The app always uses RERANKED; the others let the eval compare."""
@@ -78,9 +85,15 @@ def chunk_text(text: str) -> list[str]:
     return [" ".join(words[start : start + CHUNK_WORDS]) for start in starts]
 
 
-async def make_chunks(text: str) -> list[NoteChunk]:
-    """Split a note and embed each piece, ready to save."""
+async def make_chunks(text: str, contact_name: str | None = None) -> list[NoteChunk]:
+    """Split a note and embed each piece, ready to save.
+
+    Each piece starts with the contact's full name, because notes often say only "Carla" or "she".
+    Without it, a search for one Carla also finds every other Carla.
+    """
     texts = chunk_text(text)
+    if contact_name:
+        texts = [f"{contact_name}: {piece}" for piece in texts]
     vectors = await embeddings.embed_texts(texts)
     return [NoteChunk(text=t, embedding=v) for t, v in zip(texts, vectors, strict=True)]
 
@@ -123,7 +136,7 @@ async def keyword_search(
     session: AsyncSession, query: str, now: datetime | None = None
 ) -> list[SearchHit]:
     rows = (await session.execute(CHUNKS_WITH_NOTES)).all()
-    query_words = tokenize(query)
+    query_words = [word for word in tokenize(query) if word not in COMMON_WORDS]
     if not rows or not query_words:
         return []
 

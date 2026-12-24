@@ -115,20 +115,7 @@ They are free, need no extra key, and customer notes don't go to another company
 cost is a download and some CPU time.
 
 **Did it help?**
-Run `uv run python -m evals.run` to see for yourself. On December 22, 2026 it gave:
-
-| Search | Right people in top 3 | Right person ranked first |
-|---|---|---|
-| Keyword | 44 of 50 | 35 of 40 |
-| Vector | 47 of 50 | 34 of 40 |
-| Hybrid | 50 of 50 | 34 of 40 |
-| Hybrid, then reranked | 48 of 50 | 38 of 40 |
-
-Combining the two searches beat either one alone on the top 3. The reranker is a trade. It puts the right note
-first more often, but it dropped two questions from the top 3 and takes about 15 times longer per question.
-
-The sample data is only 8 notes, so a gap of two questions proves little. Say that before the
-interviewer does. The next test is the same comparison with hundreds of notes.
+See step 7, which measures it on 1,000 notes.
 
 ## Step 3: the same tools over MCP
 
@@ -353,6 +340,83 @@ and the database in different data centers.
 1. Run `terraform plan` and read it before you apply. How many things will it create?
 2. Open the app from your phone with Wi-Fi off. Why doesn't it load?
 3. In `infra/network.tf`, follow a request from your browser to Postgres and name each rule it passes.
+
+## Step 7: evals
+
+An eval is a test for something that has no single right output. Unit tests check our code with a fake
+Claude. Evals check the search and the real Claude, and give a score and not a pass.
+
+| Command | What it checks | Who decides | Cost |
+|---|---|---|---|
+| `evals.search` | is the right note near the top? | code, the right notes are known | free |
+| `evals.agents` | right agents, right changes, tricks ignored? | code, compares the changes | Claude |
+| `evals.answers` | is the answer true to the notes? | Claude as a judge | Claude |
+
+### Search: 500 contacts, 1,000 notes, 550 questions
+
+"First" is how often the very first note is a right one. "Top 5" is how many right notes are among the
+first five, out of as many as there could be. Measured on December 24, 2026, after both fixes below:
+
+| Search | First | Top 5 | Name: top 5 | Meaning: top 5 | Exact: top 5 | Time |
+|---|---|---|---|---|---|---|
+| Keyword | 46% | 72% | 98% | 2% | 100% | 20 ms |
+| Vector | 68% | 81% | 89% | 58% | 94% | 11 ms |
+| Hybrid | 61% | 84% | 97% | 47% | 100% | 36 ms |
+| Hybrid, then reranked | 69% | 87% | 98% | 57% | 100% | 171 ms |
+
+**What the eval found.** Two weak spots that 8 notes could never show:
+
+1. A note that says only "Carla" could belong to any of about 12 Carlas. Now the contact's full name is
+   put in front of the text before it is indexed. The final search went from 71% to 86% in the top 5.
+2. Keyword search matched words like "who" and "has". Now it skips common words. Hybrid went from 79%
+   to 84% in the top 5. After reranking it is only 86% to 87%, which could be luck.
+
+**What it didn't fix.** Questions that use none of the note's words, such as "Who has a turntable?" for
+someone who collects vinyl, find the right notes a little over half the time. A larger embedding model
+is the next thing to try.
+
+**Is the reranker worth it?**
+Against vector search alone it finds more in the top 5 (87% and 81%) but is about equal on the first
+note (69% and 68%). It takes about 170 ms. The agent reads five notes, so the top 5 matters more here.
+
+**How sure are the numbers?**
+With other questions of the same kind, the 69% would land between 64% and 73%. Five ways to ask about
+billing pass or fail together, so they count as one group when that range is worked out.
+
+**What is weak about this eval?**
+The notes come from templates, and I wrote the questions knowing the notes. Real notes are messier. The
+two fixes were also chosen by looking at these same questions, so a fresh set would be a fairer test.
+Compare the four searches with it. Don't promise 87% on a company's data.
+
+### Agents
+
+28 cases: questions, changes, requests that are unclear, and tricks hidden in notes. A case passes only
+if the changes waiting for approval are exactly the expected ones, so one extra change is a failure.
+Claude can answer differently each time. `--times 3` runs each case three times to show how steady it is.
+
+### Answers
+
+60 questions, and the notes have no answer to one in three. Those show whether the app admits it
+doesn't know or makes something up.
+
+**Why use Claude as the judge?**
+An answer can be right in many different words. The v1 eval looked for keywords, and an answer passed if
+it only repeated the name from the question. A judge reads the meaning.
+
+**How do you know the judge is right?**
+Two checks. `--check-judge` gives it 45 answers where we already know the verdict. `--grade` lets you
+grade 20 answers without seeing the judge's verdict first, then counts how often you agree.
+
+**What can still go wrong with a judge?**
+The judge is the same model as the app, so both could share a blind spot. That is why a person grades
+some of them too. Changes are checked by code, because there the right answer is exact.
+
+### Your turn
+
+1. Run `evals.answers`, then `--grade`. How often did you agree with the judge? That is a number you can
+   tell an interviewer.
+2. Run `evals.agents`. If a case fails, is the app wrong, or is the case unfair?
+3. Write one trick of your own in `TRAPS` in `evals/agents.py` and see if it works.
 
 ## Exercise from step 1: add a tool
 

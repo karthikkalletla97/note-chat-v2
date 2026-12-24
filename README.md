@@ -71,7 +71,7 @@ phone numbers are removed first. Names and the rest of the note text are not, so
 
 ## After pulling new code
 
-If the tables changed, rebuild the sample data. This deletes everything in the database:
+If the tables or the search text changed, rebuild the sample data. The `evals` branch needs this once. This deletes everything in the database:
 
 ```
 uv sync
@@ -90,9 +90,19 @@ Tests use a real Postgres, a fake Claude and fake search models, so they cost no
 
 ## Evaluate it
 
+Evals use their own database, so your notes are not touched.
+
 ```
-uv run python -m evals.run            # compares four kinds of search, free
-uv run python -m evals.run --answers  # full answers, calls Claude 100+ times and costs money
+uv run python -m evals.search               # 1,000 notes, 550 questions, free, takes a few minutes
+```
+
+These two call the real Claude and cost money. Each prints its cost, so start small:
+
+```
+uv run python -m evals.agents --limit 3     # then without --limit for all 28 cases
+uv run python -m evals.answers --limit 5    # then without --limit for all 60 questions
+uv run python -m evals.answers --check-judge
+uv run python -m evals.answers --grade      # you grade 20 answers, free
 ```
 
 ## Run it on AWS

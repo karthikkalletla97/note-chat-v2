@@ -143,7 +143,7 @@ async def seed(session: AsyncSession) -> None:
                     contact_id=contact.id,
                     text=text,
                     created_at=datetime.combine(day, time(12), UTC),
-                    chunks=await make_chunks(text),
+                    chunks=await make_chunks(text, name),
                 )
             )
     await session.commit()

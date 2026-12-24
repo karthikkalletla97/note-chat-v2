@@ -137,3 +137,21 @@ def test_you_grade_failed_answers_too():
     chosen = answers.pick_for_grading(graded)
     assert len(chosen) == 20
     assert sum(not item["verdict"]["correct"] for item in chosen) == 3
+
+
+def test_grading_shows_only_what_matters():
+    item = {
+        "question": "What does Liam Eklund need?",
+        "answer": "Nothing. Kofi Holt needs Stripe.",
+        "looked_up": [
+            'search_notes: [{"text": "Kofi Holt: Stripe"}, {"text": "Tara Xu: Okta"}]',
+            'find_contacts: [{"name": "Liam Eklund", "email": null}, {"name": "Tara Xu"}]',
+            "find_tasks: []",
+            "find_contacts: No contact has id 9.",
+        ],
+    }
+    assert answers.worth_showing(item) == [
+        "Other customer's note: Kofi Holt: Stripe",
+        "Contact record: {'name': 'Liam Eklund'} (everything else is empty)",
+        "Open tasks: none",
+    ]

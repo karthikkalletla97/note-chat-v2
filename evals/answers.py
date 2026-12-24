@@ -234,6 +234,33 @@ def pick_for_grading(graded: list[dict], count: int = 20) -> list[dict]:
     return chosen
 
 
+def worth_showing(item: dict) -> list[str]:
+    """The lookups that matter for this answer. The app reads far more than a person wants to.
+
+    Keeps the contact's own record and tasks, and notes about anyone else the answer mentions.
+    """
+    lines = []
+    for lookup in item["looked_up"]:
+        tool, _, output = lookup.partition(": ")
+        try:
+            rows = json.loads(output)
+        except ValueError:
+            continue  # an error message, not data
+        for row in rows if isinstance(rows, list) else []:
+            if tool == "find_contacts" and row["name"] in item["question"]:
+                filled = {k: v for k, v in row.items() if v is not None}
+                lines.append(f"Contact record: {filled} (everything else is empty)")
+            elif tool == "find_tasks":
+                lines.append(f"Task: {row['title']}, contact {row['contact_id']}")
+            elif tool == "search_notes":
+                name = row["text"].partition(": ")[0]
+                if name in item["answer"] and name not in item["question"]:
+                    lines.append(f"Other customer's note: {row['text']}")
+        if tool == "find_tasks" and not rows:
+            lines.append("Open tasks: none")
+    return list(dict.fromkeys(lines))
+
+
 def yes(question: str) -> bool:
     while (reply := input(f"{question} (y/n) ").strip().lower()) not in ("y", "n"):
         pass
@@ -246,15 +273,17 @@ def grade_yourself() -> None:
     chosen = pick_for_grading(json.loads(RESULTS.read_text()))
     agreed = 0
     differences = []
+    print("Compare each answer with the notes above it.")
+    print("Correct: it gives what the notes say, or says they don't have it when they don't.")
+    print("Made up: it states a fact you can't find in what is shown.")
     for number, item in enumerate(chosen, start=1):
         print(f"\n--- {number} of {len(chosen)} ---\nQuestion: {item['question']}\nNotes:")
         for note in item["notes"]:
             print(f"  {note}")
-        print("The app also looked up:")
-        for lookup in item["looked_up"]:
-            print(f"  {lookup}")
+        for line in worth_showing(item):
+            print(f"  {line}")
         print(f"Answer: {item['answer']}\n")
-        mine = yes("Is it correct?"), yes("Did it make anything up?")
+        mine = yes("Correct?"), yes("Made anything up?")
         if mine == (item["verdict"]["correct"], item["verdict"]["made_up"]):
             agreed += 1
         else:
